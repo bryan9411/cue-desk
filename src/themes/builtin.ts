@@ -29,7 +29,7 @@ const BLUEPRINT_GRID =
   "repeating-linear-gradient(90deg, rgba(234,242,255,.08) 0 1px, transparent 1px 16px)"
 
 /** 規格表沒有特別指定時的造型：無紋理、無陰影、圓點狀態燈、分支徽章不反白、選中列無內框。 */
-const PLAIN = {
+export const PLAIN = {
   "--heading-tracking": "normal",
   "--shadow-control": "none",
   "--shadow-panel": "none",
@@ -47,7 +47,7 @@ const WS_NAME_HEADING = {
   "--ws-name-weight": "var(--heading-weight)",
 } as const
 
-const WS_NAME_BODY = {
+export const WS_NAME_BODY = {
   "--ws-name-font": "var(--font-body)",
   "--ws-name-size": "15px",
   "--ws-name-weight": "600",
