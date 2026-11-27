@@ -155,18 +155,35 @@ SYS_MONO  = ui-monospace, "SF Mono", Menlo, monospace
 - **驗證**：`pnpm build` 後 `dist/assets` 含 woff2；斷網執行 `pnpm tauri dev`，DevTools Network 無對外請求，暫時把標題字型切成 Bodoni Moda 確認顯示正確後還原。
 
 ### 4-1-04 feat: 主題服務：套用、預覽與提交
+
+> 原規劃 7 支檔案，加上必改的 `lib.rs`、`api.ts`、`main.tsx` 與測試檔共 11 支，超過上限，拆成 04a（Rust 端與 IPC）與 04b（前端引擎）。
+
+- **共同重點**：
+  - 切換主題不需重啟、不影響任何工作階段。
+  - `theme-changed` 由 Rust 在 `set_theme_prefs` 寫入後送出（內容為完整的主題偏好），任何視窗提交都從同一處通知其他視窗（偏好設定視窗）同步。
+
+### 4-1-04a feat: 主題偏好設定的讀寫 commands
 - **UI**：否
-- **預計檔案**（7）：`src/themes/engine.ts`、`src/themes/registry.ts`、`src/store/useCue.ts`、`src-tauri/src/config.rs`、`src-tauri/src/commands.rs`、`src/index.css`、`src-tauri/tauri.conf.json`
+- **預計檔案**（6）：`src-tauri/src/config.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`、`src-tauri/src/error.rs`、`src/ipc/api.ts`、`src/types.ts`
 - **實作重點**：
-  - `registry.ts`：`allThemes()` 依「風格主題／經典配色／我的主題」分組（我的主題在 4-4-02 接上）。
+  - `config.rs`：`ThemePrefs { theme, followSystem, lightTheme, darkTheme, firstRunCardShown }`，存於 `preferences` 原始 JSON 物件；預設 `paper`／`false`／`paper`／`roast`／`false`。缺漏或型別不符的欄位個別回到預設值。以部分更新（每個欄位可省略）寫回，回傳是否有變動。
+  - 主題 id 驗證：非空、最多 64 字元、只允許 ASCII 英數字與 `-`、`_`；不合法回傳 `CueError::InvalidTheme`（`error.rs`、前端 `CueErrorKind` 一併加入）。
+  - `commands.rs`：`get_theme_prefs`、`set_theme_prefs(patch)`（回傳更新後的完整偏好；有變動才寫檔並 emit `theme-changed`）；`lib.rs` 註冊。
+  - `api.ts`：`ThemePrefs` 型別、`getThemePrefs`、`setThemePrefs`、`THEME_CHANGED` 事件名稱。
+- **驗證**：`cargo test`：預設值、缺漏與型別錯誤的回退、部分更新與「相同值不算變動」、不合法 id 被拒絕；`pnpm verify`。
+
+### 4-1-04b feat: 主題引擎的套用、預覽與提交
+- **UI**：否
+- **預計檔案**（7）：`src/themes/registry.ts`、`src/themes/engine.ts`、`src/themes/__tests__/engine.test.ts`、`src/store/useCue.ts`、`src/main.tsx`、`src/index.css`、`src-tauri/tauri.conf.json`
+- **實作重點**：
+  - `registry.ts`：`allThemes()` 依「風格主題／經典配色／我的主題」分組（我的主題在 4-4-02 接上），並提供依 id 查主題（找不到時回到 `paper`）。
   - `engine.ts`：
     - `applyVars(theme)`：以 `document.documentElement.style.setProperty` 寫入所有變數（CSSOM，不受 CSP 限制）；角色色板未指定時套用預設對應。
     - `previewTheme(id)`：只暫時套用，不寫設定；`cancelPreview()`：還原為目前已套用的主題。
-    - `commitTheme(id)`：套用並呼叫 `set_theme_prefs` 持久化，emit `theme-changed` 讓其他視窗（偏好設定視窗）同步。
+    - `commitTheme(id)`：套用並呼叫 `set_theme_prefs` 持久化；收到 `theme-changed` 時套用其他視窗提交的主題。
     - 同步呼叫 `getCurrentWindow().setTheme(appearance)` 讓紅黃綠燈、捲軸、原生選單跟隨主題明暗。
-  - **不閃白**：啟動時先以 `get_theme_prefs` 取得主題後再 render；`index.css` 的 `:root` 保留 `paper` 值作為初始值；`tauri.conf.json` 設定視窗 `backgroundColor`（paper 的 `#F5F1E8`）。
-  - `config.rs`：`preferences.theme`（目前主題 id，預設 `paper`）、`followSystem`（預設 false）、`lightTheme`（預設 `paper`）、`darkTheme`（預設 `roast`）、`firstRunCardShown`（預設 false）。
-  - 切換主題不需重啟、不影響任何工作階段。
+  - `useCue.ts`：記錄目前已提交的主題 id。
+  - **不閃白**：`main.tsx` 啟動時先以 `get_theme_prefs` 取得主題並套用後再 render；`index.css` 的 `:root` 保留完整的 `paper` 值作為初始值；`tauri.conf.json` 設定視窗 `backgroundColor`（paper 的 `#F5F1E8`）。
 - **驗證**：Vitest：preview → cancel 還原、preview → commit 持久化呼叫；本機以 DevTools 呼叫切換所有主題，畫面即時改變。
 
 ### 4-1-05 test: 禁止硬編碼樣式的自動檢查

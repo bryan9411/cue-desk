@@ -41,6 +41,8 @@ pub fn run() {
             commands::ignore_session,
             commands::remove_workspace,
             commands::dispatch_files,
+            commands::get_theme_prefs,
+            commands::set_theme_prefs,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

@@ -41,6 +41,8 @@ pub enum CueError {
     UnsafePath,
     /// 標籤不合法（過長或含控制字元），內容為原因。
     InvalidLabel(String),
+    /// 主題 id 不合法（空白、過長或含英數字與 `-`、`_` 以外的字元）。
+    InvalidTheme,
     /// 拖檔派工被拒絕，內容為原因。
     DispatchRejected(RejectReason),
 }
@@ -62,6 +64,7 @@ impl CueError {
             CueError::InvalidWorkspace(_) => "invalid_workspace",
             CueError::UnsafePath => "unsafe_path",
             CueError::InvalidLabel(_) => "invalid_label",
+            CueError::InvalidTheme => "invalid_theme",
             CueError::DispatchRejected(_) => "dispatch_rejected",
         }
     }
@@ -115,6 +118,7 @@ impl fmt::Display for CueError {
             CueError::InvalidWorkspace(msg) => write!(f, "無法加入工作區：{msg}"),
             CueError::UnsafePath => write!(f, "路徑含有換行或控制字元，無法安全送入終端機"),
             CueError::InvalidLabel(msg) => write!(f, "標籤無效：{msg}"),
+            CueError::InvalidTheme => write!(f, "主題名稱無效"),
             CueError::DispatchRejected(reason) => write!(f, "{reason}"),
         }
     }

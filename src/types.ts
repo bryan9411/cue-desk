@@ -99,6 +99,7 @@ export type CueErrorKind =
   | "invalid_workspace"
   | "unsafe_path"
   | "invalid_label"
+  | "invalid_theme"
   | "unknown"
 
 export interface CueError {

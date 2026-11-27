@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::config::{self, CueConfig, Workspace};
+use crate::config::{self, CueConfig, ThemePrefs, ThemePrefsPatch, Workspace};
 use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
@@ -21,10 +21,40 @@ use crate::terminal::{
     Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
 };
 
+/// 主題偏好有變動時送出的事件名稱，內容為完整的 [`ThemePrefs`]，讓每個視窗都跟著切換。
+pub const THEME_CHANGED: &str = "theme-changed";
+
 /// 目前的完整狀態。
 #[tauri::command]
 pub fn get_snapshot(state: State<'_, AppState>) -> Snapshot {
     state.snapshot()
+}
+
+/// 目前的主題偏好；前端啟動時在第一次繪製前取得，避免先閃一下預設主題。
+#[tauri::command]
+pub fn get_theme_prefs(state: State<'_, AppState>) -> ThemePrefs {
+    lock(&state.config).theme_prefs()
+}
+
+/// 部分更新主題偏好並持久化，回傳更新後的完整偏好。
+/// 有變動才寫檔並送出 [`THEME_CHANGED`]；提交的視窗自己也會收到，套用同一主題不會有副作用。
+#[tauri::command]
+pub fn set_theme_prefs(app: AppHandle, patch: ThemePrefsPatch) -> Result<ThemePrefs, CueError> {
+    let state = app.state::<AppState>();
+    let (prefs, changed) = {
+        let mut config = lock(&state.config);
+        let changed = config.update_theme_prefs(patch)?;
+        if changed {
+            state.save_config(&config);
+        }
+        (config.theme_prefs(), changed)
+    };
+    if changed {
+        if let Err(e) = app.emit(THEME_CHANGED, &prefs) {
+            eprintln!("[cue] 無法送出 {THEME_CHANGED}：{e}");
+        }
+    }
+    Ok(prefs)
 }
 
 /// 聚焦工作階段。已結束的節點回傳 `SessionExited`。

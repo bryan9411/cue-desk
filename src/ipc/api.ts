@@ -36,6 +36,31 @@ export function focusSession(id: string): Promise<void> {
   return call<void>("focus_session", { id })
 }
 
+/** 主題偏好；`followSystem` 開啟時依系統明暗改用 `lightTheme`／`darkTheme`。 */
+export interface ThemePrefs {
+  theme: string
+  followSystem: boolean
+  lightTheme: string
+  darkTheme: string
+  firstRunCardShown: boolean
+}
+
+/** 主題偏好的部分更新，省略的欄位維持原值。 */
+export type ThemePrefsPatch = Partial<ThemePrefs>
+
+/** 主題偏好有變動時 Rust 送出的事件名稱，內容為完整的 `ThemePrefs`（提交的視窗自己也會收到）。 */
+export const THEME_CHANGED = "theme-changed"
+
+/** 目前的主題偏好。 */
+export function getThemePrefs(): Promise<ThemePrefs> {
+  return call<ThemePrefs>("get_theme_prefs")
+}
+
+/** 部分更新主題偏好並持久化，回傳更新後的完整偏好。id 格式不合法時以 `invalid_theme` reject。 */
+export function setThemePrefs(patch: ThemePrefsPatch): Promise<ThemePrefs> {
+  return call<ThemePrefs>("set_theme_prefs", { patch })
+}
+
 /** 加入工作區，回傳工作區 id（已存在時回傳既有的 id）。 */
 export function addWorkspace(path: string): Promise<string> {
   return call<string>("add_workspace", { path })

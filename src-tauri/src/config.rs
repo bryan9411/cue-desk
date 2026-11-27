@@ -30,11 +30,58 @@ const PREF_LAST_OPEN_MODE: &str = "lastOpenMode";
 /// `preferences` 中使用者指定的預設開啟方式的鍵。
 const PREF_DEFAULT_OPEN_MODE: &str = "defaultOpenMode";
 
+/// `preferences` 中主題偏好的鍵。
+const PREF_THEME: &str = "theme";
+const PREF_FOLLOW_SYSTEM: &str = "followSystem";
+const PREF_LIGHT_THEME: &str = "lightTheme";
+const PREF_DARK_THEME: &str = "darkTheme";
+const PREF_FIRST_RUN_CARD_SHOWN: &str = "firstRunCardShown";
+
+/// 主題 id 的最大字元數。
+pub const THEME_ID_MAX_CHARS: usize = 64;
+
 /// 節點標籤的最大字元數（以 Unicode 字元計）。
 pub const LABEL_MAX_CHARS: usize = 64;
 
 const CONFIG_DIR_NAME: &str = ".cue";
 const CONFIG_FILE_NAME: &str = "config.json";
+
+/// 主題偏好。`followSystem` 開啟時依系統明暗改用 `lightTheme`／`darkTheme`，否則用 `theme`。
+///
+/// Rust 端不認得主題清單，只保證 id 格式安全；前端找不到對應主題時自行回到預設主題。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemePrefs {
+    pub theme: String,
+    pub follow_system: bool,
+    pub light_theme: String,
+    pub dark_theme: String,
+    /// 首次啟動的主題介紹卡是否已顯示過。
+    pub first_run_card_shown: bool,
+}
+
+impl Default for ThemePrefs {
+    fn default() -> Self {
+        Self {
+            theme: "paper".into(),
+            follow_system: false,
+            light_theme: "paper".into(),
+            dark_theme: "roast".into(),
+            first_run_card_shown: false,
+        }
+    }
+}
+
+/// 主題偏好的部分更新：省略的欄位維持原值。拼錯的欄位名稱直接拒絕，不會默默忽略。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemePrefsPatch {
+    pub theme: Option<String>,
+    pub follow_system: Option<bool>,
+    pub light_theme: Option<String>,
+    pub dark_theme: Option<String>,
+    pub first_run_card_shown: Option<bool>,
+}
 
 /// 設定檔根結構。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,11 +143,59 @@ impl CueConfig {
     /// 記住這次建立工作階段所用的開啟方式。回傳是否有變動（沒變動就不必寫檔）。
     pub fn set_last_open_mode(&mut self, mode: OpenMode) -> bool {
         let value = serde_json::to_value(mode).unwrap_or(Value::Null);
-        if self.preferences.get(PREF_LAST_OPEN_MODE) == Some(&value) {
+        self.set_preference(PREF_LAST_OPEN_MODE, value)
+    }
+
+    /// 寫入一個偏好值。回傳是否有變動（相同值不必寫檔）。
+    fn set_preference(&mut self, key: &str, value: Value) -> bool {
+        if self.preferences.get(key) == Some(&value) {
             return false;
         }
-        self.preferences.insert(PREF_LAST_OPEN_MODE.into(), value);
+        self.preferences.insert(key.into(), value);
         true
+    }
+
+    /// 目前的主題偏好。手動編輯成缺漏、型別不符或格式不合法的欄位個別回到預設值。
+    pub fn theme_prefs(&self) -> ThemePrefs {
+        let defaults = ThemePrefs::default();
+        let theme_id = |key: &str, fallback: String| {
+            self.preferences
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|id| is_valid_theme_id(id))
+                .map_or(fallback, str::to_owned)
+        };
+        let flag = |key: &str, fallback: bool| self.preferences.get(key).and_then(Value::as_bool).unwrap_or(fallback);
+        ThemePrefs {
+            theme: theme_id(PREF_THEME, defaults.theme),
+            follow_system: flag(PREF_FOLLOW_SYSTEM, defaults.follow_system),
+            light_theme: theme_id(PREF_LIGHT_THEME, defaults.light_theme),
+            dark_theme: theme_id(PREF_DARK_THEME, defaults.dark_theme),
+            first_run_card_shown: flag(PREF_FIRST_RUN_CARD_SHOWN, defaults.first_run_card_shown),
+        }
+    }
+
+    /// 套用主題偏好的部分更新，回傳是否有變動。
+    /// 任何一個 id 不合法就整筆拒絕，不會只寫入一半。
+    pub fn update_theme_prefs(&mut self, patch: ThemePrefsPatch) -> Result<bool, CueError> {
+        let ids = [&patch.theme, &patch.light_theme, &patch.dark_theme];
+        if ids.into_iter().flatten().any(|id| !is_valid_theme_id(id)) {
+            return Err(CueError::InvalidTheme);
+        }
+        let updates = [
+            (PREF_THEME, patch.theme.map(Value::from)),
+            (PREF_FOLLOW_SYSTEM, patch.follow_system.map(Value::from)),
+            (PREF_LIGHT_THEME, patch.light_theme.map(Value::from)),
+            (PREF_DARK_THEME, patch.dark_theme.map(Value::from)),
+            (PREF_FIRST_RUN_CARD_SHOWN, patch.first_run_card_shown.map(Value::from)),
+        ];
+        let mut changed = false;
+        for (key, value) in updates {
+            if let Some(value) = value {
+                changed |= self.set_preference(key, value);
+            }
+        }
+        Ok(changed)
     }
 
     /// 建立工作階段 Modal 的預設開啟方式：有指定 `defaultOpenMode` 時用它，否則用上次的。
@@ -146,6 +241,13 @@ impl CueConfig {
         self.workspaces.retain(|w| w.id != workspace_id);
         self.workspaces.len() != before
     }
+}
+
+/// 主題 id 只允許 ASCII 英數字與 `-`、`_`，避免設定檔被手動改成奇怪的字串後一路傳到前端。
+pub fn is_valid_theme_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= THEME_ID_MAX_CHARS
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// 驗證並整理使用者輸入的標籤：去掉前後空白，拒絕過長或含控制字元的標籤。
@@ -634,5 +736,65 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), 50);
+    }
+
+    #[test]
+    fn theme_prefs_default_when_missing_or_malformed() {
+        let mut c = CueConfig::default();
+        assert_eq!(c.theme_prefs(), ThemePrefs::default());
+        assert_eq!(c.theme_prefs().dark_theme, "roast");
+
+        c.preferences.insert("theme".into(), json!("blueprint"));
+        c.preferences.insert("followSystem".into(), json!("yes"));
+        c.preferences.insert("lightTheme".into(), json!("../evil"));
+        c.preferences.insert("darkTheme".into(), json!(42));
+        c.preferences.insert("firstRunCardShown".into(), json!(true));
+        let prefs = c.theme_prefs();
+        assert_eq!(prefs.theme, "blueprint");
+        assert!(!prefs.follow_system, "型別不符回到預設");
+        assert_eq!(prefs.light_theme, "paper", "格式不合法回到預設");
+        assert_eq!(prefs.dark_theme, "roast");
+        assert!(prefs.first_run_card_shown);
+    }
+
+    #[test]
+    fn theme_prefs_partial_update() {
+        let mut c = CueConfig::default();
+        let patch = ThemePrefsPatch { theme: Some("catppuccin-mocha".into()), ..Default::default() };
+        assert_eq!(c.update_theme_prefs(patch.clone()), Ok(true));
+        assert_eq!(c.update_theme_prefs(patch), Ok(false), "相同值不算變動");
+        assert_eq!(c.update_theme_prefs(ThemePrefsPatch::default()), Ok(false));
+
+        let patch =
+            ThemePrefsPatch { follow_system: Some(true), dark_theme: Some("tokyo-night".into()), ..Default::default() };
+        assert_eq!(c.update_theme_prefs(patch), Ok(true));
+        let prefs = c.theme_prefs();
+        assert_eq!(prefs.theme, "catppuccin-mocha");
+        assert!(prefs.follow_system);
+        assert_eq!(prefs.light_theme, "paper");
+        assert_eq!(prefs.dark_theme, "tokyo-night");
+        assert_eq!(c.preferences["followSystem"], json!(true));
+    }
+
+    #[test]
+    fn invalid_theme_id_rejects_whole_patch() {
+        let mut c = CueConfig::default();
+        let too_long = "a".repeat(THEME_ID_MAX_CHARS + 1);
+        for bad in ["", "a b", "主題", "x\n", "a/b", too_long.as_str()] {
+            let patch =
+                ThemePrefsPatch { theme: Some("roast".into()), light_theme: Some(bad.into()), ..Default::default() };
+            assert_eq!(c.update_theme_prefs(patch), Err(CueError::InvalidTheme), "{bad:?}");
+        }
+        assert!(c.preferences.is_empty(), "不合法時不寫入任何欄位");
+        assert!(is_valid_theme_id(&"a".repeat(THEME_ID_MAX_CHARS)));
+        assert!(is_valid_theme_id("one-dark_2"));
+    }
+
+    #[test]
+    fn theme_prefs_patch_rejects_unknown_fields() {
+        let ok: ThemePrefsPatch = serde_json::from_value(json!({ "theme": "nord", "followSystem": false })).unwrap();
+        assert_eq!(ok.theme.as_deref(), Some("nord"));
+        assert_eq!(ok.follow_system, Some(false));
+        assert!(serde_json::from_value::<ThemePrefsPatch>(json!({ "themes": "nord" })).is_err());
     }
 }
