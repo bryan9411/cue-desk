@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::config::{self, CueConfig, ThemePrefs, ThemePrefsPatch, Workspace};
+use crate::config::{self, CueConfig, ThemePrefs, ThemePrefsPatch, UiPrefs, Workspace};
 use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
@@ -56,6 +56,36 @@ pub fn set_theme_prefs(app: AppHandle, patch: ThemePrefsPatch) -> Result<ThemePr
         }
     }
     Ok(prefs)
+}
+
+/// 目前的置頂與音效開關。
+#[tauri::command]
+pub fn get_ui_prefs(state: State<'_, AppState>) -> UiPrefs {
+    lock(&state.config).ui_prefs()
+}
+
+/// 設定主視窗是否置頂：先套用到視窗，成功後才持久化，回傳更新後的開關。
+/// 同步指令在主執行緒執行，可以直接操作視窗。
+#[tauri::command]
+pub fn set_always_on_top(app: AppHandle, enabled: bool) -> Result<UiPrefs, CueError> {
+    let window = app.get_webview_window(window_state::MAIN_WINDOW).ok_or(CueError::ObjectNotFound)?;
+    window.set_always_on_top(enabled).map_err(|e| CueError::Io(format!("無法設定視窗置頂：{e}")))?;
+    let state = app.state::<AppState>();
+    let mut config = lock(&state.config);
+    if config.set_always_on_top(enabled) {
+        state.save_config(&config);
+    }
+    Ok(config.ui_prefs())
+}
+
+/// 設定是否播放通知音效並持久化，回傳更新後的開關。
+#[tauri::command]
+pub fn set_sound_enabled(state: State<'_, AppState>, enabled: bool) -> UiPrefs {
+    let mut config = lock(&state.config);
+    if config.set_sound_enabled(enabled) {
+        state.save_config(&config);
+    }
+    config.ui_prefs()
 }
 
 /// 在窄版與寬版之間切換，套用目標型態保存的位置大小（沒有保存值時用預設尺寸），回傳切換後的型態。

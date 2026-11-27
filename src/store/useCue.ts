@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { toCueError, type Layout, type OpenMode } from "../ipc/api"
+import { toCueError, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
 import type { BackendInfo, BranchChange, Capabilities, CueError, SessionNode, Snapshot, Workspace } from "../types"
 
 /**
@@ -46,6 +46,8 @@ export interface CueState {
   themeId: string | null
   /** 目前的視窗型態，跟隨視窗寬度；切換只改變畫面配置，其他狀態完全保留。 */
   layout: Layout
+  /** 置頂與音效開關；尚未從後端取得前為 `null`。 */
+  uiPrefs: UiPrefs | null
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
@@ -61,6 +63,8 @@ export interface CueState {
   /** 只記錄 id；套用到畫面由主題引擎負責。 */
   setThemeId: (themeId: string) => void
   setLayout: (layout: Layout) => void
+  /** 以後端回傳的開關取代目前值。 */
+  setUiPrefs: (uiPrefs: UiPrefs) => void
 }
 
 export const useCue = create<CueState>()((set) => ({
@@ -75,6 +79,7 @@ export const useCue = create<CueState>()((set) => ({
   dropFeedback: null,
   themeId: null,
   layout: currentLayout(),
+  uiPrefs: null,
 
   applySnapshot: (snapshot) => {
     const sessions: Record<string, SessionNode> = {}
@@ -106,6 +111,7 @@ export const useCue = create<CueState>()((set) => ({
   setDropFeedback: (dropFeedback) => set({ dropFeedback }),
   setThemeId: (themeId) => set((state) => (state.themeId === themeId ? state : { themeId })),
   setLayout: (layout) => set((state) => (state.layout === layout ? state : { layout })),
+  setUiPrefs: (uiPrefs) => set({ uiPrefs }),
 }))
 
 // ---- 衍生資料 ----

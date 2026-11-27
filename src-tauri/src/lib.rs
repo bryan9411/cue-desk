@@ -48,12 +48,21 @@ pub fn run() {
             commands::get_theme_prefs,
             commands::set_theme_prefs,
             commands::toggle_layout,
+            commands::get_ui_prefs,
+            commands::set_always_on_top,
+            commands::set_sound_enabled,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let saved = lock(&state.config).window.clone();
+                let (saved, ui_prefs) = {
+                    let config = lock(&state.config);
+                    (config.window.clone(), config.ui_prefs())
+                };
                 window_state::restore(&window, &saved);
+                if let Err(e) = window.set_always_on_top(ui_prefs.always_on_top) {
+                    eprintln!("[cue] 無法套用視窗置頂：{e}");
+                }
             }
             state.sync_git(&lock(&state.config));
             let handle = app.handle().clone();

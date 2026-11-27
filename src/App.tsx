@@ -2,12 +2,14 @@ import { useEffect } from "react"
 import { CreateSessionModal } from "./components/CreateSessionModal"
 import { Layout } from "./components/shell/Layout"
 import { TitleBar } from "./components/shell/TitleBar"
+import { getUiPrefs } from "./ipc/api"
 import { onBranchChanged, subscribeSnapshots } from "./ipc/events"
 import { useCue } from "./store/useCue"
 
 function App() {
   useEffect(() => {
-    const { applySnapshot, applyBranchUpdate, setLastError } = useCue.getState()
+    const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
+    getUiPrefs().then(setUiPrefs).catch(reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {

@@ -37,6 +37,10 @@ const PREF_LIGHT_THEME: &str = "lightTheme";
 const PREF_DARK_THEME: &str = "darkTheme";
 const PREF_FIRST_RUN_CARD_SHOWN: &str = "firstRunCardShown";
 
+/// `preferences` 中主視窗置頂與音效開關的鍵。
+const PREF_ALWAYS_ON_TOP: &str = "alwaysOnTop";
+const PREF_SOUND_ENABLED: &str = "soundEnabled";
+
 /// 主題 id 的最大字元數。
 pub const THEME_ID_MAX_CHARS: usize = 64;
 
@@ -69,6 +73,20 @@ impl Default for ThemePrefs {
             dark_theme: "roast".into(),
             first_run_card_shown: false,
         }
+    }
+}
+
+/// 底部控制列的開關：主視窗置頂與通知音效。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiPrefs {
+    pub always_on_top: bool,
+    pub sound_enabled: bool,
+}
+
+impl Default for UiPrefs {
+    fn default() -> Self {
+        Self { always_on_top: false, sound_enabled: true }
     }
 }
 
@@ -196,6 +214,26 @@ impl CueConfig {
             }
         }
         Ok(changed)
+    }
+
+    /// 目前的置頂與音效開關。手動編輯成非布林值的欄位個別回到預設值。
+    pub fn ui_prefs(&self) -> UiPrefs {
+        let defaults = UiPrefs::default();
+        let flag = |key: &str, fallback: bool| self.preferences.get(key).and_then(Value::as_bool).unwrap_or(fallback);
+        UiPrefs {
+            always_on_top: flag(PREF_ALWAYS_ON_TOP, defaults.always_on_top),
+            sound_enabled: flag(PREF_SOUND_ENABLED, defaults.sound_enabled),
+        }
+    }
+
+    /// 設定主視窗是否置頂。回傳是否有變動（沒變動就不必寫檔）。
+    pub fn set_always_on_top(&mut self, enabled: bool) -> bool {
+        self.set_preference(PREF_ALWAYS_ON_TOP, Value::from(enabled))
+    }
+
+    /// 設定是否播放通知音效。回傳是否有變動（沒變動就不必寫檔）。
+    pub fn set_sound_enabled(&mut self, enabled: bool) -> bool {
+        self.set_preference(PREF_SOUND_ENABLED, Value::from(enabled))
     }
 
     /// 建立工作階段 Modal 的預設開啟方式：有指定 `defaultOpenMode` 時用它，否則用上次的。
@@ -671,6 +709,30 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(load(&path), CueConfig::default());
+    }
+
+    #[test]
+    fn ui_prefs_default_and_round_trip() {
+        let mut c = CueConfig::default();
+        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: false, sound_enabled: true });
+
+        assert!(c.set_always_on_top(true));
+        assert!(!c.set_always_on_top(true), "相同值不算變動");
+        assert!(c.set_sound_enabled(false));
+        assert_eq!(c.preferences["alwaysOnTop"], json!(true));
+        assert_eq!(c.preferences["soundEnabled"], json!(false));
+        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: true, sound_enabled: false });
+
+        let json = serde_json::to_value(c.ui_prefs()).unwrap();
+        assert_eq!(json, json!({ "alwaysOnTop": true, "soundEnabled": false }));
+    }
+
+    #[test]
+    fn ui_prefs_ignore_non_boolean_values() {
+        let mut c = CueConfig::default();
+        c.preferences.insert("alwaysOnTop".into(), json!("yes"));
+        c.preferences.insert("soundEnabled".into(), json!(0));
+        assert_eq!(c.ui_prefs(), UiPrefs::default());
     }
 
     #[test]

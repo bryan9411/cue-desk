@@ -69,6 +69,27 @@ export function toggleLayout(): Promise<Layout> {
   return call<Layout>("toggle_layout")
 }
 
+/** 底部控制列的開關：主視窗置頂與通知音效。 */
+export interface UiPrefs {
+  alwaysOnTop: boolean
+  soundEnabled: boolean
+}
+
+/** 目前的置頂與音效開關。 */
+export function getUiPrefs(): Promise<UiPrefs> {
+  return call<UiPrefs>("get_ui_prefs")
+}
+
+/** 設定主視窗是否置頂並持久化，回傳更新後的開關。 */
+export function setAlwaysOnTop(enabled: boolean): Promise<UiPrefs> {
+  return call<UiPrefs>("set_always_on_top", { enabled })
+}
+
+/** 設定是否播放通知音效並持久化，回傳更新後的開關。 */
+export function setSoundEnabled(enabled: boolean): Promise<UiPrefs> {
+  return call<UiPrefs>("set_sound_enabled", { enabled })
+}
+
 /** 加入工作區，回傳工作區 id（已存在時回傳既有的 id）。 */
 export function addWorkspace(path: string): Promise<string> {
   return call<string>("add_workspace", { path })

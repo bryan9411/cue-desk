@@ -2,6 +2,7 @@ import { useAddWorkspace } from "../../hooks/useAddWorkspace"
 import { useDragDrop, WORKSPACE_LIST_TARGET } from "../../hooks/useDragDrop"
 import { selectWorkspaceGroups, useCue } from "../../store/useCue"
 import { Folder, Plus } from "../icons/Icons"
+import { BottomBar } from "./BottomBar"
 import { DropHint } from "./DropHint"
 import { UnclassifiedSection } from "./UnclassifiedSection"
 import { WorkspaceNode } from "./WorkspaceNode"
@@ -29,7 +30,7 @@ function listClass(dragOver: boolean): string {
   return `${base} rounded-lg outline-1 -outline-offset-4 outline-dashed outline-accent`
 }
 
-/** 側邊欄：工作區樹、最底部的「未歸類」區；也是拖入資料夾與檔案的落點。 */
+/** 側邊欄：工作區樹、最底部的「未歸類」區與控制列；清單也是拖入資料夾與檔案的落點。 */
 export function Sidebar() {
   const groups = useCue(selectWorkspaceGroups)
   const loaded = useCue((s) => s.backend !== null)
@@ -52,42 +53,47 @@ export function Sidebar() {
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-sidebar text-primary">
+    <div className="flex min-h-0 flex-1 flex-col bg-sidebar text-primary">
       {lastError && <DismissibleAlert text={lastError.message} onDismiss={dismissLastError} />}
       {listFeedback && <DismissibleAlert text={listFeedback.text} onDismiss={dismissListFeedback} />}
 
-      <nav aria-label="工作區" data-drop-target={WORKSPACE_LIST_TARGET} className={listClass(overList)}>
-        {showEmptyState ? (
-          <div className="flex flex-col items-start gap-3 px-2 pt-6 text-[13px] leading-5 text-muted">
-            <Folder size={22} />
-            <p>加入專案資料夾後，在其中開啟的終端機會自動歸到它底下。也可以從 Finder 把資料夾拖到這裡。</p>
-            <button
-              type="button"
-              onClick={addWorkspaceFromDialog}
-              disabled={picking}
-              className="flex items-center gap-1.5 rounded-sm border border-border-strong px-2.5 py-1 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
-            >
-              <Plus size={14} />
-              加入工作區
-            </button>
-          </div>
-        ) : (
-          <ul>
-            {groups.map(({ workspace, sessions }) => (
-              <WorkspaceNode key={workspace.id} workspace={workspace} sessions={sessions} />
-            ))}
-          </ul>
-        )}
-        <UnclassifiedSection />
-      </nav>
+      {/* 拖曳提示貼齊清單底部，不蓋住控制列。 */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <nav aria-label="工作區" data-drop-target={WORKSPACE_LIST_TARGET} className={listClass(overList)}>
+          {showEmptyState ? (
+            <div className="flex flex-col items-start gap-3 px-2 pt-6 text-[13px] leading-5 text-muted">
+              <Folder size={22} />
+              <p>加入專案資料夾後，在其中開啟的終端機會自動歸到它底下。也可以從 Finder 把資料夾拖到這裡。</p>
+              <button
+                type="button"
+                onClick={addWorkspaceFromDialog}
+                disabled={picking}
+                className="flex items-center gap-1.5 rounded-sm border border-border-strong px-2.5 py-1 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
+              >
+                <Plus size={14} />
+                加入工作區
+              </button>
+            </div>
+          ) : (
+            <ul>
+              {groups.map(({ workspace, sessions }) => (
+                <WorkspaceNode key={workspace.id} workspace={workspace} sessions={sessions} />
+              ))}
+            </ul>
+          )}
+          <UnclassifiedSection />
+        </nav>
 
-      {overList && (
-        <DropHint
-          tone="accept"
-          text="放開以加入資料夾為工作區"
-          className="pointer-events-none absolute inset-x-3 bottom-3 rounded-sm border border-border-subtle bg-surface px-2 py-1.5"
-        />
-      )}
+        {overList && (
+          <DropHint
+            tone="accept"
+            text="放開以加入資料夾為工作區"
+            className="pointer-events-none absolute inset-x-3 bottom-3 rounded-sm border border-border-subtle bg-surface px-2 py-1.5"
+          />
+        )}
+      </div>
+
+      <BottomBar />
     </div>
   )
 }
