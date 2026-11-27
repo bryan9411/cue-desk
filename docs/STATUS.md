@@ -99,7 +99,7 @@
   - [x] 4-1-05 test: 禁止硬編碼樣式的自動檢查
 - [ ] **slice-4-2 主視窗外殼** → `docs/slices/slice-4-2.md`
   - [x] 4-2-01 feat: Overlay 標題列、標誌與細線圖示集
-  - [ ] 4-2-02 feat: 狀態燈支援 geometric 形狀
+  - [x] 4-2-02 feat: 狀態燈支援 geometric 形狀
   - [ ] 4-2-03 feat: 窄版與寬版雙型態與視窗狀態持久化
   - [ ] 4-2-04 feat: 底部控制列、視窗置頂與音效開關
   - [ ] 4-2-05 feat: 原生選單（App、Edit、顯示 › 主題）
