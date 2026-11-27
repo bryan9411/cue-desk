@@ -140,10 +140,13 @@ SYS_MONO  = ui-monospace, "SF Mono", Menlo, monospace
 ### 👤 4-1-H1 同意下載 OFL 字型檔
 - Claude 會列出要下載的字型檔：Bodoni Moda（600/700）、Cormorant Garamond（600/700）、Barlow（400/500/600）、Barlow Condensed（600/700）、Jost（400/500/700）、Manrope（400/600/700）、Bricolage Grotesque（500/700/800），來源（Google Fonts 官方 GitHub `google/fonts` 的 `ofl/` 目錄或各字型官方 repo）、授權（SIL OFL 1.1）與預估大小，以及轉成 woff2 所需的工具（例如 `fonttools`）。
 - 請回覆是否同意下載與安裝工具，或改由你自行提供字型檔放到 `src/assets/fonts/`。
+- **已確認（2026-11-27）**：使用者同意下載，工具改用 session scratchpad 內的臨時 venv（`pip install fonttools brotli`，皆 MIT），不動系統 Python。
+  - 來源一律為 `github.com/google/fonts` 的 `ofl/<family>/`：`BodoniModa[opsz,wght].ttf`、`CormorantGaramond[wght].ttf`、`Barlow-{Regular,Medium,SemiBold}.ttf`、`BarlowCondensed-{SemiBold,Bold}.ttf`、`Jost[wght].ttf`、`Manrope[wght].ttf`、`BricolageGrotesque[opsz,wdth,wght].ttf`，以及各家族的 `OFL.txt`；不下載斜體。
+  - 依上列字重實際為 **18** 支 woff2（原估 19）；可變字型以 `varLib.instancer` 固定字重（`opsz`、`wdth` 固定在預設值），再以 `pyftsubset --flavor=woff2` 只保留拉丁字集。
 
 ### 4-1-03 feat: 打包 OFL 字型
 - **UI**：否
-- **預計檔案**（3）：`src/styles/fonts.css`、`src/assets/fonts/LICENSES.md`、`src/main.tsx`（不計入：`src/assets/fonts/*.woff2` 共 19 支）
+- **預計檔案**（3）：`src/styles/fonts.css`、`src/assets/fonts/LICENSES.md`、`src/main.tsx`（不計入：`src/assets/fonts/*.woff2` 共 18 支）
 - **實作重點**：
   - 每個字重一支 woff2（可變字型先以 instancer 固定字重），只保留拉丁字集；中文一律回退系統蘋方-繁／宋體-繁，不打包中文字型。
   - `fonts.css`：`@font-face`（`font-display: swap`，`src: url(...)` 為相對路徑，經 Vite 打包為 `'self'`）。
