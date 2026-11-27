@@ -11,7 +11,8 @@ import { LayoutSplitColumns, LayoutSplitRows, LayoutTab, LayoutWindow, Warning, 
 
 const KINDS: CreatableKind[] = ["claude", "gemini", "zsh"]
 
-const MODES: { mode: OpenMode; label: string; Icon: ComponentType<IconProps> }[] = [
+/** 開啟方式的名稱與圖示；偏好設定的預設開啟方式也用這份清單。 */
+export const OPEN_MODES: readonly { mode: OpenMode; label: string; Icon: ComponentType<IconProps> }[] = [
   { mode: "newWindow", label: "新視窗", Icon: LayoutWindow },
   { mode: "newTab", label: "新分頁", Icon: LayoutTab },
   { mode: "aiTopZshBottom", label: "AI 上・Zsh 下", Icon: LayoutSplitRows },
@@ -60,7 +61,7 @@ interface ModeOption {
 }
 
 function modeOptions(kind: CreatableKind, caps: Capabilities): ModeOption[] {
-  return MODES.map((option) => ({ ...option, blocker: modeBlocker(option.mode, kind, caps) }))
+  return OPEN_MODES.map((option) => ({ ...option, blocker: modeBlocker(option.mode, kind, caps) }))
 }
 
 /** 各開啟方式不能用的原因，去掉重複後列在選項下方。 */

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import type { PrefsTab } from "../ipc/api"
-import { onPrefsTab } from "../ipc/events"
+import { Warning } from "../components/icons/Icons"
+import { getPrefsOverview, toCueError, type PrefsOverview, type PrefsTab, type UiPrefs } from "../ipc/api"
+import { onPrefsTab, subscribeUiPrefs } from "../ipc/events"
+import type { CueError } from "../types"
+import type { RunChange } from "./controls"
+import { AdvancedTab } from "./tabs/AdvancedTab"
+import { GeneralTab } from "./tabs/GeneralTab"
+import { NotificationTab } from "./tabs/NotificationTab"
+import { TerminalTab } from "./tabs/TerminalTab"
 
 interface TabInfo {
   id: PrefsTab
@@ -56,6 +63,39 @@ const TAB_CLASS =
 const TAB_SELECTED_CLASS = `${TAB_CLASS} bg-selected text-primary`
 const TAB_IDLE_CLASS = `${TAB_CLASS} text-muted hover:bg-surface hover:text-primary`
 
+interface TabContentProps {
+  tab: PrefsTab
+  overview: PrefsOverview
+  uiPrefs: UiPrefs
+  run: RunChange
+  onOverviewChange: (patch: Partial<PrefsOverview>) => void
+  onUiPrefsChange: (prefs: UiPrefs) => void
+}
+
+/** 目前分頁的設定內容；外觀分頁的內容另外提供。 */
+function TabContent({ tab, overview, uiPrefs, run, onOverviewChange, onUiPrefsChange }: TabContentProps) {
+  switch (tab) {
+    case "general":
+      return (
+        <GeneralTab
+          overview={overview}
+          uiPrefs={uiPrefs}
+          run={run}
+          onOverviewChange={onOverviewChange}
+          onUiPrefsChange={onUiPrefsChange}
+        />
+      )
+    case "terminal":
+      return <TerminalTab overview={overview} run={run} onOverviewChange={onOverviewChange} />
+    case "notifications":
+      return <NotificationTab uiPrefs={uiPrefs} run={run} onUiPrefsChange={onUiPrefsChange} />
+    case "advanced":
+      return <AdvancedTab run={run} />
+    case "appearance":
+      return null
+  }
+}
+
 /**
  * 偏好設定視窗：左側直式分頁，右側是目前分頁的內容。
  * 分頁採 roving tabindex：Tab 鍵只停在選中的分頁上，方向鍵移動並立即切換。
@@ -64,9 +104,41 @@ export function PrefsApp() {
   const [activeTab, setActiveTab] = useState<PrefsTab>(initialTab)
   const tabRefs = useRef<Partial<Record<PrefsTab, HTMLButtonElement | null>>>({})
   const active = TABS.find((tab) => tab.id === activeTab) ?? TABS[0]
+  const [overview, setOverview] = useState<PrefsOverview | null>(null)
+  const [uiPrefs, setUiPrefs] = useState<UiPrefs | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   // 視窗已開啟時，從其他入口再次開啟（例如選單「外觀設定…」）會送來要切換的分頁。
   useEffect(() => onPrefsTab(setActiveTab), [])
+
+  // 開關也可能在主視窗被改（例如底部的音效按鈕），所以持續訂閱而不是只讀一次。
+  useEffect(() => {
+    let cancelled = false
+    function showError(e: CueError) {
+      if (!cancelled) setError(e.message)
+    }
+    getPrefsOverview()
+      .then((value) => {
+        if (!cancelled) setOverview(value)
+      })
+      .catch((e: unknown) => showError(toCueError(e)))
+    const stopUiPrefs = subscribeUiPrefs(setUiPrefs, showError)
+    return () => {
+      cancelled = true
+      stopUiPrefs()
+    }
+  }, [])
+
+  const run: RunChange = (task) => {
+    setError(null)
+    return task()
+      .then(() => undefined)
+      .catch((e: unknown) => setError(toCueError(e).message))
+  }
+
+  function handleOverviewChange(patch: Partial<PrefsOverview>) {
+    setOverview((current) => current && { ...current, ...patch })
+  }
 
   function handleTabListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const next = tabIndexForKey(e.key, TABS.indexOf(active))
@@ -122,6 +194,22 @@ export function PrefsApp() {
           {active.label}
         </h1>
         <p className="mt-3 text-[13px] leading-5 text-muted">{active.summary}</p>
+        {error && (
+          <p role="alert" className="mt-4 flex gap-2 rounded-sm bg-surface px-2.5 py-2 text-[12px] leading-[18px]">
+            <Warning size={14} className="mt-0.5 shrink-0 text-status-waiting" />
+            <span>{error}</span>
+          </p>
+        )}
+        {overview && uiPrefs && (
+          <TabContent
+            tab={active.id}
+            overview={overview}
+            uiPrefs={uiPrefs}
+            run={run}
+            onOverviewChange={handleOverviewChange}
+            onUiPrefsChange={setUiPrefs}
+          />
+        )}
       </section>
     </div>
   )
