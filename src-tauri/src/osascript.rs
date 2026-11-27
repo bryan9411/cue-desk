@@ -8,6 +8,7 @@
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +24,24 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 const OSASCRIPT: &str = "/usr/bin/osascript";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+/// 最近一次腳本是否因自動化權限被拒而失敗。每支腳本都以終端機為對象，
+/// 所以任何一次成功都代表權限已恢復；其他錯誤（逾時、App 未執行等）看不出權限狀態，維持原值。
+static AUTOMATION_DENIED: AtomicBool = AtomicBool::new(false);
+
+/// 自動化權限目前是否被拒。尚未執行過任何腳本時為 `false`。
+pub fn automation_denied() -> bool {
+    AUTOMATION_DENIED.load(Ordering::Relaxed)
+}
+
+/// 一次執行結果透露的權限狀態：`Some(true)` 被拒、`Some(false)` 已允許、`None` 看不出來。
+fn automation_outcome(result: &Result<String, CueError>) -> Option<bool> {
+    match result {
+        Ok(_) => Some(false),
+        Err(CueError::AutomationDenied) => Some(true),
+        Err(_) => None,
+    }
+}
+
 /// 以預設逾時執行固定腳本，回傳 stdout（已去掉結尾換行）。
 ///
 /// 此函式會阻塞；在 async 環境中請以 `tokio::task::spawn_blocking` 呼叫。
@@ -31,11 +50,20 @@ pub fn run(script: &'static str, args: &[&str]) -> Result<String, CueError> {
 }
 
 /// 以指定逾時執行固定腳本。逾時會終止子程序並回傳 [`CueError::Timeout`]。
+/// 每次執行的結果都會更新 [`automation_denied`]。
 pub fn run_with_timeout(
     script: &'static str,
     args: &[&str],
     timeout: Duration,
 ) -> Result<String, CueError> {
+    let result = execute(script, args, timeout);
+    if let Some(denied) = automation_outcome(&result) {
+        AUTOMATION_DENIED.store(denied, Ordering::Relaxed);
+    }
+    result
+}
+
+fn execute(script: &'static str, args: &[&str], timeout: Duration) -> Result<String, CueError> {
     // `osascript -` 表示從 stdin 讀取腳本，其後的參數全部交給 `on run argv`。
     let mut child = Command::new(OSASCRIPT)
         .arg("-")
@@ -185,6 +213,14 @@ mod tests {
     const ECHO_SCRIPT: &str = "on run argv\n\
         return (item 1 of argv) & (ASCII character 31) & (item 2 of argv)\n\
         end run\n";
+
+    #[test]
+    fn automation_state_follows_denial_and_next_success() {
+        assert_eq!(automation_outcome(&Err(CueError::AutomationDenied)), Some(true));
+        assert_eq!(automation_outcome(&Ok(String::new())), Some(false), "成功一次即清除");
+        assert_eq!(automation_outcome(&Err(CueError::Timeout)), None, "看不出權限的錯誤維持原狀態");
+        assert_eq!(automation_outcome(&Err(CueError::AppNotRunning)), None);
+    }
 
     #[test]
     #[ignore = "需要 macOS osascript"]

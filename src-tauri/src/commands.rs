@@ -3,6 +3,7 @@
 //! 會呼叫 osascript 的指令都是 `async`，在 `spawn_blocking` 中執行，不阻塞主執行緒。
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -15,6 +16,7 @@ use crate::error::CueError;
 use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
 use crate::model::{SessionKey, SessionKind, Status};
+use crate::osascript;
 use crate::registry::SessionNode;
 use crate::shell::SessionKindToCreate;
 use crate::state::{lock, workspace_roots, AppState, Snapshot};
@@ -601,6 +603,32 @@ pub fn set_workspace_collapsed(app: AppHandle, id: String, collapsed: bool) -> R
     }
     discovery::publish(&app);
     Ok(())
+}
+
+/// 「系統設定 › 隱私權與安全性 › 自動化」的固定網址。
+const AUTOMATION_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
+
+/// 自動化權限目前是否被拒；前端啟動時取得，之後跟著 `automation-denied`／`automation-granted` 更新。
+#[tauri::command]
+pub fn get_automation_denied() -> bool {
+    osascript::automation_denied()
+}
+
+/// 開啟系統設定的自動化權限頁。opener 外掛的 scope 只允許 http／https，所以直接以 `open` 開固定網址。
+#[tauri::command]
+pub async fn open_automation_settings() -> Result<(), CueError> {
+    let status = tauri::async_runtime::spawn_blocking(|| {
+        Command::new("/usr/bin/open").arg(AUTOMATION_SETTINGS_URL).status()
+    })
+    .await
+    .map_err(|e| CueError::Io(format!("開啟系統設定的工作異常結束：{e}")))?
+    .map_err(|e| CueError::Io(e.to_string()))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(CueError::Io(format!("open 結束狀態 {status}")))
+    }
 }
 
 /// 把資料夾加入設定（純邏輯，方便測試）。回傳 `(id, 是否新加入)`。

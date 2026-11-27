@@ -3,9 +3,11 @@
 //! - 每輪在 `spawn_blocking` 中執行（osascript、`ps` 都是阻塞呼叫）；一輪結束後才排下一輪，不重疊。
 //! - 終端機未執行時不跑任何腳本（**不得為了輪詢把終端機開起來**），只把先前存活的節點標為 `Exited`。
 //! - 探索失敗（例如未取得自動化權限）時不合併，避免把所有節點誤判為已結束。
+//! - 每輪結束時檢查自動化權限，有變動就通知前端顯示或收起權限橫幅。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -13,6 +15,7 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::error::CueError;
 use crate::model::DiscoveredSession;
+use crate::osascript;
 use crate::process::{self, Foreground};
 use crate::registry::SessionNode;
 use crate::state::{lock, workspace_roots, AppState};
@@ -23,6 +26,13 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const SLOW_ROUND: Duration = Duration::from_secs(1);
 /// 快照有變動時送給前端的事件。
 pub const SESSIONS_UPDATED: &str = "sessions-updated";
+/// 腳本因自動化權限被拒而失敗時送出的事件（沒有內容）。
+pub const AUTOMATION_DENIED: &str = "automation-denied";
+/// 權限被拒之後有腳本成功執行時送出的事件（沒有內容）。
+pub const AUTOMATION_GRANTED: &str = "automation-granted";
+
+/// 最後一次通知前端的權限狀態；與目前狀態相同時不重送。
+static NOTIFIED_DENIED: AtomicBool = AtomicBool::new(false);
 
 /// 只在開發版輸出的除錯紀錄。
 macro_rules! debug_log {
@@ -138,8 +148,10 @@ fn log_summary(nodes: &[SessionNode]) {
     }
 }
 
-/// 快照與上次送出的不同時才送出 `sessions-updated`。探索迴圈與會改變狀態的指令共用。
+/// 快照與上次送出的不同時才送出 `sessions-updated`；權限狀態有變動時另外送出對應事件。
+/// 探索迴圈與會改變狀態的指令共用。
 pub fn publish(app: &AppHandle) {
+    publish_automation(app);
     let state = app.state::<AppState>();
     let snapshot = state.snapshot();
     let mut last = lock(&state.last_emitted);
@@ -151,4 +163,17 @@ pub fn publish(app: &AppHandle) {
         return;
     }
     *last = Some(snapshot);
+}
+
+fn publish_automation(app: &AppHandle) {
+    let denied = osascript::automation_denied();
+    if NOTIFIED_DENIED.swap(denied, Ordering::Relaxed) == denied {
+        return;
+    }
+    let event = if denied { AUTOMATION_DENIED } else { AUTOMATION_GRANTED };
+    if let Err(e) = app.emit(event, ()) {
+        eprintln!("[cue] 無法送出 {event}：{e}");
+        // 沒送出就當作沒通知過，下一輪再試。
+        NOTIFIED_DENIED.store(!denied, Ordering::Relaxed);
+    }
 }

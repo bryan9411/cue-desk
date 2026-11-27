@@ -208,3 +208,13 @@ export function classifyPaths(paths: string[]): Promise<ClassifiedPaths> {
 export function dispatchFiles(sessionId: string, paths: string[]): Promise<void> {
   return call<void>("dispatch_files", { sessionId, paths })
 }
+
+/** 自動化權限目前是否被拒（最近一次終端機腳本因權限被拒而失敗，之後還沒有腳本成功）。 */
+export function getAutomationDenied(): Promise<boolean> {
+  return call<boolean>("get_automation_denied")
+}
+
+/** 開啟「系統設定 › 隱私權與安全性 › 自動化」。 */
+export function openAutomationSettings(): Promise<void> {
+  return call<void>("open_automation_settings")
+}

@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { CreateSessionModal } from "./components/CreateSessionModal"
 import { Layout } from "./components/shell/Layout"
+import { PermissionBanner } from "./components/shell/PermissionBanner"
 import { TitleBar } from "./components/shell/TitleBar"
 import { useNativeMenu } from "./hooks/useNativeMenu"
 import { getUiPrefs } from "./ipc/api"
@@ -24,6 +25,7 @@ function App() {
   return (
     <main className="flex h-full flex-col">
       <TitleBar />
+      <PermissionBanner />
       <Layout />
       {createModal && <CreateSessionModal workspaceId={createModal.workspaceId} />}
     </main>

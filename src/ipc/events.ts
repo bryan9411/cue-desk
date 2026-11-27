@@ -1,7 +1,7 @@
 // Rust 端事件的訂閱與取消。
 import { listen } from "@tauri-apps/api/event"
 import type { BranchChange, CueError, Snapshot } from "../types"
-import { getSnapshot, THEME_CHANGED, toCueError, type ThemePrefs } from "./api"
+import { getAutomationDenied, getSnapshot, THEME_CHANGED, toCueError, type ThemePrefs } from "./api"
 import { syncUnlisten } from "./unlisten"
 
 /** 快照有變動時 Rust 送出的事件名稱，內容為完整快照。 */
@@ -10,6 +10,10 @@ export const SESSIONS_UPDATED = "sessions-updated"
 export const GIT_BRANCH_CHANGED = "git-branch-changed"
 /** 原生選單的自訂項目被點擊時 Rust 送給主視窗的事件名稱。 */
 export const MENU_ACTION = "menu-action"
+/** 終端機腳本因自動化權限被拒而失敗時 Rust 送出的事件名稱（沒有內容）。 */
+export const AUTOMATION_DENIED = "automation-denied"
+/** 權限被拒之後有終端機腳本成功執行時 Rust 送出的事件名稱（沒有內容）。 */
+export const AUTOMATION_GRANTED = "automation-granted"
 
 /** 原生選單的動作；內建項目（拷貝、結束等）由系統處理，不會送來。 */
 export type MenuAction =
@@ -43,6 +47,9 @@ export function onMenuAction(handler: (action: MenuAction) => void): () => void 
 
 /** 訂閱失敗時沒有可做的補救；初始快照仍會載入。 */
 function ignoreSubscribeError() {}
+
+/** 取不到權限狀態時維持「未被拒」，之後的事件仍會帶回正確狀態。 */
+function ignoreAutomationStatusError() {}
 
 function subscribe<T>(name: string, handler: (payload: T) => void): () => void {
   // 取消後、底層監聽真正移除前仍可能收到事件，這段期間的事件要丟掉。
@@ -81,5 +88,30 @@ export function subscribeSnapshots(
   return () => {
     cancelled = true
     stop()
+  }
+}
+
+/**
+ * 訂閱自動化權限狀態：先訂閱事件再取目前狀態，兩者之間的變動不會遺漏。
+ * 若目前狀態回來之前已收到事件，事件較新，捨棄取回的狀態。
+ */
+export function subscribeAutomation(onChange: (denied: boolean) => void): () => void {
+  let cancelled = false
+  let receivedEvent = false
+  function deliver(denied: boolean) {
+    receivedEvent = true
+    onChange(denied)
+  }
+  const stopDenied = subscribe(AUTOMATION_DENIED, () => deliver(true))
+  const stopGranted = subscribe(AUTOMATION_GRANTED, () => deliver(false))
+  getAutomationDenied()
+    .then((denied) => {
+      if (!cancelled && !receivedEvent) onChange(denied)
+    })
+    .catch(ignoreAutomationStatusError)
+  return () => {
+    cancelled = true
+    stopDenied()
+    stopGranted()
   }
 }

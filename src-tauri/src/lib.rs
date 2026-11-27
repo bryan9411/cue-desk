@@ -61,6 +61,8 @@ pub fn run() {
             commands::set_always_on_top,
             commands::set_sound_enabled,
             commands::rebuild_menu,
+            commands::get_automation_denied,
+            commands::open_automation_settings,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
