@@ -1,6 +1,6 @@
 // 每個 Rust command 一個具型別的包裝函式；新增 command 時都加在這裡。
 import { invoke } from "@tauri-apps/api/core"
-import type { CueError, Snapshot } from "../types"
+import type { BackendInfo, CueError, Snapshot } from "../types"
 
 /** 判斷是否為 Rust 端序列化的 `CueError`（`{ kind, message }`）。 */
 export function isCueError(value: unknown): value is CueError {
@@ -108,13 +108,17 @@ export function openPrefs(tab?: PrefsTab): Promise<void> {
   return call<void>("open_prefs", { tab: tab ?? null })
 }
 
-/** 底部控制列的開關：主視窗置頂與通知音效。 */
+/** 主視窗與通知的開關：視窗置頂、通知音效與 macOS 通知。 */
 export interface UiPrefs {
   alwaysOnTop: boolean
   soundEnabled: boolean
+  notificationsEnabled: boolean
 }
 
-/** 目前的置頂與音效開關。 */
+/** 開關有變動時 Rust 送出的事件名稱，內容為完整的 `UiPrefs`（修改的視窗自己也會收到）。 */
+export const UI_PREFS_CHANGED = "ui-prefs-changed"
+
+/** 目前的置頂、音效與通知開關。 */
 export function getUiPrefs(): Promise<UiPrefs> {
   return call<UiPrefs>("get_ui_prefs")
 }
@@ -127,6 +131,47 @@ export function setAlwaysOnTop(enabled: boolean): Promise<UiPrefs> {
 /** 設定是否播放通知音效並持久化，回傳更新後的開關。 */
 export function setSoundEnabled(enabled: boolean): Promise<UiPrefs> {
   return call<UiPrefs>("set_sound_enabled", { enabled })
+}
+
+/** 設定是否送出 macOS 通知並持久化，回傳更新後的開關。 */
+export function setNotificationsEnabled(enabled: boolean): Promise<UiPrefs> {
+  return call<UiPrefs>("set_notifications_enabled", { enabled })
+}
+
+/** 使用者選擇的終端機後端；`auto` 為有 iTerm2 用 iTerm2，否則用終端機。 */
+export type TerminalBackendPref = "auto" | "iterm2" | "terminal"
+
+/** 偏好設定視窗開啟時需要的設定。 */
+export interface PrefsOverview {
+  terminalBackend: TerminalBackendPref
+  /** `null` 表示記住上次選擇。 */
+  defaultOpenMode: OpenMode | null
+  backend: BackendInfo
+}
+
+/** 偏好設定視窗開啟時取得的設定。 */
+export function getPrefsOverview(): Promise<PrefsOverview> {
+  return call<PrefsOverview>("get_prefs_overview")
+}
+
+/** 設定終端機後端並立即重新選擇與探索，回傳新後端的狀態；主視窗經由快照更新。 */
+export function setTerminalBackend(backend: TerminalBackendPref): Promise<BackendInfo> {
+  return call<BackendInfo>("set_terminal_backend", { backend })
+}
+
+/** 設定新工作階段的預設開啟方式；`null` 改回記住上次選擇。回傳更新後的值。 */
+export function setDefaultOpenMode(mode: OpenMode | null): Promise<OpenMode | null> {
+  return call<OpenMode | null>("set_default_open_mode", { mode })
+}
+
+/** Hook 腳本的絕對路徑；取不到使用者主目錄時為 `null`。 */
+export function getHookScriptPath(): Promise<string | null> {
+  return call<string | null>("get_hook_script_path")
+}
+
+/** 在 Finder 開啟 `~/.cue`（不存在時先建立）。 */
+export function revealCueDir(): Promise<void> {
+  return call<void>("reveal_cue_dir")
 }
 
 /** 加入工作區，回傳工作區 id（已存在時回傳既有的 id）。 */

@@ -1,7 +1,8 @@
 //! App 全域狀態：設定檔、節點登錄與目前的終端機後端。
 //!
 //! Rust 端是工作階段狀態的單一真相；前端只透過 [`Snapshot`] 取得狀態。
-//! 同時需要設定檔與登錄時，一律**先鎖 `config` 再鎖 `registry`**，避免死結。
+//! 同時需要設定檔與登錄時，一律**先鎖 `config` 再鎖 `registry`**，避免死結；
+//! 切換後端時在持有 `registry` 鎖的情況下才寫入後端，其他地方取後端只短暫持有讀取鎖。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -125,15 +126,31 @@ fn make_backend(app: TerminalApp) -> Arc<dyn TerminalBackend> {
     }
 }
 
+/// 偵測目前安裝的終端機。
+fn detect_installed() -> InstalledTerminals {
+    InstalledTerminals { iterm2: detect::is_installed(TerminalApp::Iterm2), terminal_app: true }
+}
+
+/// 目前採用的後端，與選出它時的選擇結果、安裝狀態；切換後端時一起替換。
+struct ActiveBackend {
+    backend: Arc<dyn TerminalBackend>,
+    selection: BackendSelection,
+    installed: InstalledTerminals,
+}
+
+impl ActiveBackend {
+    fn select(pref: TerminalBackendPref) -> Self {
+        let selection = detect::select_backend(backend_pref(pref));
+        Self { backend: make_backend(selection.app), selection, installed: detect_installed() }
+    }
+}
+
 pub struct AppState {
     pub config: Mutex<CueConfig>,
     pub registry: Mutex<Registry>,
-    pub backend: RwLock<Arc<dyn TerminalBackend>>,
+    active: RwLock<ActiveBackend>,
     /// 各工作區的分支監聽。它的鎖不會在持有時再去取 `config`／`registry`。
     pub git: GitWatch,
-    /// 啟動時的後端選擇結果與安裝狀態。
-    selection: BackendSelection,
-    installed: InstalledTerminals,
     /// 取不到 `HOME` 時為 `None`（只在記憶體中運作，不寫檔）。
     writer: Option<ConfigWriter>,
     /// 要求探索迴圈立即執行下一輪。
@@ -143,7 +160,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// 讀取 `~/.cue/config.json`，並依 `terminalBackend` 選定後端（只在啟動時套用）。
+    /// 讀取 `~/.cue/config.json`，並依 `terminalBackend` 選定後端；之後改由 [`Self::switch_backend`] 切換。
     pub fn load() -> Self {
         let path = config::default_config_path();
         let config = match &path {
@@ -155,18 +172,12 @@ impl AppState {
         };
         let writer = path.map(|p| ConfigWriter::spawn(p, config::DEFAULT_DEBOUNCE));
 
-        let selection = detect::select_backend(backend_pref(config.terminal_backend));
-        let installed = InstalledTerminals {
-            iterm2: detect::is_installed(TerminalApp::Iterm2),
-            terminal_app: true,
-        };
+        let active = ActiveBackend::select(config.terminal_backend);
         Self {
             config: Mutex::new(config),
             registry: Mutex::new(Registry::new()),
-            backend: RwLock::new(make_backend(selection.app)),
+            active: RwLock::new(active),
             git: GitWatch::new(),
-            selection,
-            installed,
             writer,
             discovery_trigger: Notify::new(),
             last_emitted: Mutex::new(None),
@@ -175,17 +186,37 @@ impl AppState {
 
     /// 目前的後端。只複製 `Arc`，呼叫端不需持有鎖。
     pub fn backend(&self) -> Arc<dyn TerminalBackend> {
-        Arc::clone(&self.backend.read().unwrap_or_else(PoisonError::into_inner))
+        Arc::clone(&self.active.read().unwrap_or_else(PoisonError::into_inner).backend)
     }
 
     pub fn backend_info(&self) -> BackendInfo {
-        let backend = self.backend();
+        let active = self.active.read().unwrap_or_else(PoisonError::into_inner);
         BackendInfo {
-            id: backend.id(),
-            capabilities: backend.capabilities(),
-            installed: self.installed,
-            fallback: self.selection.fallback,
+            id: active.backend.id(),
+            capabilities: active.backend.capabilities(),
+            installed: active.installed,
+            fallback: active.selection.fallback,
         }
+    }
+
+    /// 依新的偏好重新選擇後端（重新偵測 iTerm2 是否安裝），並要求立即探索。
+    /// 實際採用的終端機改變時清空登錄：舊後端的節點不會留下來變成「已結束」，等同以新後端重新啟動。
+    /// 標籤等節點紀錄存在設定檔，換回原本的後端時仍會套用。
+    pub fn switch_backend(&self, pref: TerminalBackendPref) -> BackendInfo {
+        let next = ActiveBackend::select(pref);
+        {
+            let mut registry = lock(&self.registry);
+            let mut active = self.active.write().unwrap_or_else(PoisonError::into_inner);
+            if active.selection.app == next.selection.app {
+                active.selection = next.selection;
+                active.installed = next.installed;
+            } else {
+                *active = next;
+                *registry = Registry::new();
+            }
+        }
+        self.trigger_discovery();
+        self.backend_info()
     }
 
     /// 目前狀態的快照。

@@ -1,7 +1,17 @@
 // Rust 端事件的訂閱與取消。
 import { listen } from "@tauri-apps/api/event"
 import type { BranchChange, CueError, Snapshot } from "../types"
-import { getAutomationDenied, getSnapshot, THEME_CHANGED, toCueError, type PrefsTab, type ThemePrefs } from "./api"
+import {
+  getAutomationDenied,
+  getSnapshot,
+  getUiPrefs,
+  THEME_CHANGED,
+  toCueError,
+  UI_PREFS_CHANGED,
+  type PrefsTab,
+  type ThemePrefs,
+  type UiPrefs,
+} from "./api"
 import { syncUnlisten } from "./unlisten"
 
 /** 快照有變動時 Rust 送出的事件名稱，內容為完整快照。 */
@@ -36,6 +46,30 @@ export function onBranchChanged(handler: (change: BranchChange) => void): () => 
 /** 訂閱 `theme-changed`（任何視窗提交主題後送出，提交的視窗自己也會收到）；取消方式同 `onSessionsUpdated`。 */
 export function onThemeChanged(handler: (prefs: ThemePrefs) => void): () => void {
   return subscribe(THEME_CHANGED, handler)
+}
+
+/**
+ * 訂閱置頂、音效與通知開關：先訂閱 `ui-prefs-changed` 再取目前的開關，兩者之間的變動不會遺漏。
+ * 若目前的開關回來之前已收到事件，事件較新，捨棄取回的值。
+ */
+export function subscribeUiPrefs(onChange: (prefs: UiPrefs) => void, onError: (error: CueError) => void): () => void {
+  let cancelled = false
+  let receivedEvent = false
+  const stop = subscribe<UiPrefs>(UI_PREFS_CHANGED, (prefs) => {
+    receivedEvent = true
+    onChange(prefs)
+  })
+  getUiPrefs()
+    .then((prefs) => {
+      if (!cancelled && !receivedEvent) onChange(prefs)
+    })
+    .catch((e: unknown) => {
+      if (!cancelled) onError(toCueError(e))
+    })
+  return () => {
+    cancelled = true
+    stop()
+  }
 }
 
 /** 訂閱 `menu-action`；取消方式同 `onSessionsUpdated`。 */

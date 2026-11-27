@@ -2,6 +2,7 @@
 //!
 //! 會呼叫 osascript 的指令都是 `async`，在 `spawn_blocking` 中執行，不阻塞主執行緒。
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::config::{self, CueConfig, ThemePrefs, ThemePrefsPatch, UiPrefs, Workspace};
+use crate::config::{self, CueConfig, TerminalBackendPref, ThemePrefs, ThemePrefsPatch, UiPrefs, Workspace};
 use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
@@ -19,7 +20,7 @@ use crate::model::{SessionKey, SessionKind, Status};
 use crate::osascript;
 use crate::registry::SessionNode;
 use crate::shell::SessionKindToCreate;
-use crate::state::{lock, workspace_roots, AppState, Snapshot};
+use crate::state::{lock, workspace_roots, AppState, BackendInfo, Snapshot};
 use crate::terminal::{
     Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
 };
@@ -29,6 +30,8 @@ use crate::windows::{self, PrefsTab};
 
 /// 主題偏好有變動時送出的事件名稱，內容為完整的 [`ThemePrefs`]，讓每個視窗都跟著切換。
 pub const THEME_CHANGED: &str = "theme-changed";
+/// 置頂、音效或通知開關有變動時送出的事件名稱，內容為完整的 [`UiPrefs`]，讓主視窗與偏好設定視窗一致。
+pub const UI_PREFS_CHANGED: &str = "ui-prefs-changed";
 
 /// 目前的完整狀態。
 #[tauri::command]
@@ -86,7 +89,26 @@ fn commit_theme_prefs(
     Ok(prefs)
 }
 
-/// 目前的置頂與音效開關。
+/// 修改置頂、音效或通知開關；`update` 回傳有變動時寫檔並送出 [`UI_PREFS_CHANGED`]，回傳更新後的開關。
+fn commit_ui_prefs(app: &AppHandle, update: impl FnOnce(&mut CueConfig) -> bool) -> UiPrefs {
+    let state = app.state::<AppState>();
+    let (prefs, changed) = {
+        let mut config = lock(&state.config);
+        let changed = update(&mut config);
+        if changed {
+            state.save_config(&config);
+        }
+        (config.ui_prefs(), changed)
+    };
+    if changed {
+        if let Err(e) = app.emit(UI_PREFS_CHANGED, prefs) {
+            eprintln!("[cue] 無法送出 {UI_PREFS_CHANGED}：{e}");
+        }
+    }
+    prefs
+}
+
+/// 目前的置頂、音效與通知開關。
 #[tauri::command]
 pub fn get_ui_prefs(state: State<'_, AppState>) -> UiPrefs {
     lock(&state.config).ui_prefs()
@@ -98,22 +120,78 @@ pub fn get_ui_prefs(state: State<'_, AppState>) -> UiPrefs {
 pub fn set_always_on_top(app: AppHandle, enabled: bool) -> Result<UiPrefs, CueError> {
     let window = app.get_webview_window(window_state::MAIN_WINDOW).ok_or(CueError::ObjectNotFound)?;
     window.set_always_on_top(enabled).map_err(|e| CueError::Io(format!("無法設定視窗置頂：{e}")))?;
-    let state = app.state::<AppState>();
-    let mut config = lock(&state.config);
-    if config.set_always_on_top(enabled) {
-        state.save_config(&config);
-    }
-    Ok(config.ui_prefs())
+    Ok(commit_ui_prefs(&app, |config| config.set_always_on_top(enabled)))
 }
 
 /// 設定是否播放通知音效並持久化，回傳更新後的開關。
 #[tauri::command]
-pub fn set_sound_enabled(state: State<'_, AppState>, enabled: bool) -> UiPrefs {
+pub fn set_sound_enabled(app: AppHandle, enabled: bool) -> UiPrefs {
+    commit_ui_prefs(&app, |config| config.set_sound_enabled(enabled))
+}
+
+/// 設定是否送出 macOS 通知並持久化，回傳更新後的開關。
+#[tauri::command]
+pub fn set_notifications_enabled(app: AppHandle, enabled: bool) -> UiPrefs {
+    commit_ui_prefs(&app, |config| config.set_notifications_enabled(enabled))
+}
+
+/// 偏好設定視窗開啟時需要的設定：後端偏好、預設開啟方式與目前後端的狀態。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrefsOverview {
+    pub terminal_backend: TerminalBackendPref,
+    /// `None` 表示記住上次選擇。
+    pub default_open_mode: Option<OpenMode>,
+    pub backend: BackendInfo,
+}
+
+/// 偏好設定視窗開啟時取得的設定。
+#[tauri::command]
+pub fn get_prefs_overview(state: State<'_, AppState>) -> PrefsOverview {
+    let backend = state.backend_info();
+    let config = lock(&state.config);
+    PrefsOverview { terminal_backend: config.terminal_backend, default_open_mode: config.default_open_mode(), backend }
+}
+
+/// 設定終端機後端並立即生效：持久化、重新選擇後端並重新探索，回傳新後端的狀態。
+/// 主視窗由重新探索後送出的快照更新。
+#[tauri::command]
+pub fn set_terminal_backend(state: State<'_, AppState>, backend: TerminalBackendPref) -> BackendInfo {
     let mut config = lock(&state.config);
-    if config.set_sound_enabled(enabled) {
+    if config.set_terminal_backend(backend) {
         state.save_config(&config);
     }
-    config.ui_prefs()
+    // 持有 config 鎖再切換，讓連續切換依序套用，最後生效的後端與設定檔一致。
+    state.switch_backend(config.terminal_backend)
+}
+
+/// 設定新工作階段的預設開啟方式並持久化；`None` 改回記住上次選擇。主視窗經由快照更新。
+#[tauri::command]
+pub fn set_default_open_mode(app: AppHandle, mode: Option<OpenMode>) -> Option<OpenMode> {
+    let state = app.state::<AppState>();
+    let current = {
+        let mut config = lock(&state.config);
+        if config.set_default_open_mode(mode) {
+            state.save_config(&config);
+        }
+        config.default_open_mode()
+    };
+    discovery::publish(&app);
+    current
+}
+
+/// Hook 腳本的絕對路徑；取不到 `HOME` 時為 `None`。
+#[tauri::command]
+pub fn get_hook_script_path() -> Option<PathBuf> {
+    config::hook_script_path()
+}
+
+/// 在 Finder 開啟 `~/.cue`；資料夾還不存在時先建立。路徑固定由 Rust 決定，不接受前端傳入。
+#[tauri::command]
+pub async fn reveal_cue_dir() -> Result<(), CueError> {
+    let dir = config::cue_dir().ok_or_else(|| CueError::Io("取不到使用者主目錄".into()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| CueError::Io(format!("無法建立 {}：{e}", dir.display())))?;
+    run_open(dir.into_os_string()).await
 }
 
 /// 以前端提供的主題分組重建原生選單列，`current` 對應的主題打勾。
@@ -626,12 +704,15 @@ pub fn get_automation_denied() -> bool {
 /// 開啟系統設定的自動化權限頁。opener 外掛的 scope 只允許 http／https，所以直接以 `open` 開固定網址。
 #[tauri::command]
 pub async fn open_automation_settings() -> Result<(), CueError> {
-    let status = tauri::async_runtime::spawn_blocking(|| {
-        Command::new("/usr/bin/open").arg(AUTOMATION_SETTINGS_URL).status()
-    })
-    .await
-    .map_err(|e| CueError::Io(format!("開啟系統設定的工作異常結束：{e}")))?
-    .map_err(|e| CueError::Io(e.to_string()))?;
+    run_open(AUTOMATION_SETTINGS_URL.into()).await
+}
+
+/// 以 `/usr/bin/open` 開啟一個網址或路徑；參數直接傳給程序，不經過 shell。
+async fn run_open(target: OsString) -> Result<(), CueError> {
+    let status = tauri::async_runtime::spawn_blocking(move || Command::new("/usr/bin/open").arg(target).status())
+        .await
+        .map_err(|e| CueError::Io(format!("執行 open 的工作異常結束：{e}")))?
+        .map_err(|e| CueError::Io(e.to_string()))?;
     if status.success() {
         Ok(())
     } else {

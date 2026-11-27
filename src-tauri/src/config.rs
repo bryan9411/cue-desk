@@ -42,9 +42,10 @@ const PREF_OPACITY: &str = "opacity";
 pub const OPACITY_MIN: f64 = 0.7;
 pub const OPACITY_MAX: f64 = 1.0;
 
-/// `preferences` 中主視窗置頂與音效開關的鍵。
+/// `preferences` 中主視窗置頂、音效與 macOS 通知開關的鍵。
 const PREF_ALWAYS_ON_TOP: &str = "alwaysOnTop";
 const PREF_SOUND_ENABLED: &str = "soundEnabled";
+const PREF_NOTIFICATIONS_ENABLED: &str = "notificationsEnabled";
 
 /// 主題 id 的最大字元數。
 pub const THEME_ID_MAX_CHARS: usize = 64;
@@ -54,6 +55,8 @@ pub const LABEL_MAX_CHARS: usize = 64;
 
 const CONFIG_DIR_NAME: &str = ".cue";
 const CONFIG_FILE_NAME: &str = "config.json";
+/// Hook 腳本相對於 `~/.cue` 的位置。
+const HOOK_SCRIPT_PATH: &str = "bin/cue-notify";
 
 /// 主題偏好。`followSystem` 開啟時依系統明暗改用 `lightTheme`／`darkTheme`，否則用 `theme`。
 ///
@@ -84,17 +87,18 @@ impl Default for ThemePrefs {
     }
 }
 
-/// 底部控制列的開關：主視窗置頂與通知音效。
+/// 主視窗與通知的開關：視窗置頂、通知音效與 macOS 通知。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPrefs {
     pub always_on_top: bool,
     pub sound_enabled: bool,
+    pub notifications_enabled: bool,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { always_on_top: false, sound_enabled: true }
+        Self { always_on_top: false, sound_enabled: true, notifications_enabled: true }
     }
 }
 
@@ -230,13 +234,14 @@ impl CueConfig {
         self.set_preference(PREF_OPACITY, Value::from(clamp_opacity(value)))
     }
 
-    /// 目前的置頂與音效開關。手動編輯成非布林值的欄位個別回到預設值。
+    /// 目前的置頂、音效與通知開關。手動編輯成非布林值的欄位個別回到預設值。
     pub fn ui_prefs(&self) -> UiPrefs {
         let defaults = UiPrefs::default();
         let flag = |key: &str, fallback: bool| self.preferences.get(key).and_then(Value::as_bool).unwrap_or(fallback);
         UiPrefs {
             always_on_top: flag(PREF_ALWAYS_ON_TOP, defaults.always_on_top),
             sound_enabled: flag(PREF_SOUND_ENABLED, defaults.sound_enabled),
+            notifications_enabled: flag(PREF_NOTIFICATIONS_ENABLED, defaults.notifications_enabled),
         }
     }
 
@@ -250,13 +255,40 @@ impl CueConfig {
         self.set_preference(PREF_SOUND_ENABLED, Value::from(enabled))
     }
 
+    /// 設定是否送出 macOS 通知。回傳是否有變動（沒變動就不必寫檔）。
+    pub fn set_notifications_enabled(&mut self, enabled: bool) -> bool {
+        self.set_preference(PREF_NOTIFICATIONS_ENABLED, Value::from(enabled))
+    }
+
+    /// 使用者指定的預設開啟方式；沒有指定或手動編輯成不認得的值時為 `None`（記住上次選擇）。
+    pub fn default_open_mode(&self) -> Option<OpenMode> {
+        self.preferences.get(PREF_DEFAULT_OPEN_MODE).and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// 設定預設開啟方式；`None` 移除設定，改回記住上次選擇。回傳是否有變動。
+    pub fn set_default_open_mode(&mut self, mode: Option<OpenMode>) -> bool {
+        match mode {
+            Some(mode) => self.set_preference(PREF_DEFAULT_OPEN_MODE, serde_json::to_value(mode).unwrap_or(Value::Null)),
+            None => self.preferences.remove(PREF_DEFAULT_OPEN_MODE).is_some(),
+        }
+    }
+
+    /// 設定終端機後端偏好。回傳是否有變動（沒變動就不必寫檔）。
+    pub fn set_terminal_backend(&mut self, pref: TerminalBackendPref) -> bool {
+        if self.terminal_backend == pref {
+            return false;
+        }
+        self.terminal_backend = pref;
+        true
+    }
+
     /// 建立工作階段 Modal 的預設開啟方式：有指定 `defaultOpenMode` 時用它，否則用上次的。
     /// 手動編輯成不認得的值時視為沒有設定。
     pub fn preferred_open_mode(&self) -> Option<OpenMode> {
         let read = |key: &str| {
             self.preferences.get(key).and_then(|v| serde_json::from_value::<OpenMode>(v.clone()).ok())
         };
-        read(PREF_DEFAULT_OPEN_MODE).or_else(|| read(PREF_LAST_OPEN_MODE))
+        self.default_open_mode().or_else(|| read(PREF_LAST_OPEN_MODE))
     }
 
     /// 把使用者標籤綁到節點。空白標籤表示清除，節點回到預設名稱。
@@ -403,10 +435,20 @@ impl<'de> Deserialize<'de> for TerminalBackendPref {
     }
 }
 
+/// `~/.cue`；取不到 `HOME` 時回傳 `None`。
+pub fn cue_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
+    Some(PathBuf::from(home).join(CONFIG_DIR_NAME))
+}
+
 /// `~/.cue/config.json`；取不到 `HOME` 時回傳 `None`。
 pub fn default_config_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
-    Some(PathBuf::from(home).join(CONFIG_DIR_NAME).join(CONFIG_FILE_NAME))
+    Some(cue_dir()?.join(CONFIG_FILE_NAME))
+}
+
+/// Hook 腳本 `~/.cue/bin/cue-notify`；取不到 `HOME` 時回傳 `None`。
+pub fn hook_script_path() -> Option<PathBuf> {
+    Some(cue_dir()?.join(HOOK_SCRIPT_PATH))
 }
 
 /// 讀取設定檔。檔案不存在時回傳預設值；內容無法解析時先備份原檔再回傳預設值。
@@ -737,17 +779,20 @@ mod tests {
     #[test]
     fn ui_prefs_default_and_round_trip() {
         let mut c = CueConfig::default();
-        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: false, sound_enabled: true });
+        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: false, sound_enabled: true, notifications_enabled: true });
 
         assert!(c.set_always_on_top(true));
         assert!(!c.set_always_on_top(true), "相同值不算變動");
         assert!(c.set_sound_enabled(false));
+        assert!(c.set_notifications_enabled(false));
+        assert!(!c.set_notifications_enabled(false), "相同值不算變動");
         assert_eq!(c.preferences["alwaysOnTop"], json!(true));
         assert_eq!(c.preferences["soundEnabled"], json!(false));
-        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: true, sound_enabled: false });
+        assert_eq!(c.preferences["notificationsEnabled"], json!(false));
+        assert_eq!(c.ui_prefs(), UiPrefs { always_on_top: true, sound_enabled: false, notifications_enabled: false });
 
         let json = serde_json::to_value(c.ui_prefs()).unwrap();
-        assert_eq!(json, json!({ "alwaysOnTop": true, "soundEnabled": false }));
+        assert_eq!(json, json!({ "alwaysOnTop": true, "soundEnabled": false, "notificationsEnabled": false }));
     }
 
     #[test]
@@ -755,7 +800,36 @@ mod tests {
         let mut c = CueConfig::default();
         c.preferences.insert("alwaysOnTop".into(), json!("yes"));
         c.preferences.insert("soundEnabled".into(), json!(0));
+        c.preferences.insert("notificationsEnabled".into(), json!(null));
         assert_eq!(c.ui_prefs(), UiPrefs::default());
+    }
+
+    #[test]
+    fn default_open_mode_can_be_set_and_cleared() {
+        let mut c = CueConfig::default();
+        assert_eq!(c.default_open_mode(), None);
+        assert!(!c.set_default_open_mode(None), "沒有設定時清除不算變動");
+
+        assert!(c.set_default_open_mode(Some(OpenMode::NewTab)));
+        assert!(!c.set_default_open_mode(Some(OpenMode::NewTab)), "相同值不算變動");
+        assert_eq!(c.preferences["defaultOpenMode"], json!("newTab"));
+        assert_eq!(c.default_open_mode(), Some(OpenMode::NewTab));
+
+        assert!(c.set_default_open_mode(None));
+        assert!(!c.preferences.contains_key("defaultOpenMode"));
+        assert_eq!(c.default_open_mode(), None);
+
+        c.preferences.insert("defaultOpenMode".into(), json!("splitEverywhere"));
+        assert_eq!(c.default_open_mode(), None, "不認得的值視為沒有設定");
+    }
+
+    #[test]
+    fn terminal_backend_setter_reports_change() {
+        let mut c = CueConfig::default();
+        assert!(!c.set_terminal_backend(TerminalBackendPref::Auto));
+        assert!(c.set_terminal_backend(TerminalBackendPref::Terminal));
+        assert!(!c.set_terminal_backend(TerminalBackendPref::Terminal));
+        assert_eq!(serde_json::to_value(&c).unwrap()["terminalBackend"], json!("terminal"));
     }
 
     #[test]

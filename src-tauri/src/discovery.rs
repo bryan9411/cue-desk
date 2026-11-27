@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -19,6 +20,7 @@ use crate::osascript;
 use crate::process::{self, Foreground};
 use crate::registry::SessionNode;
 use crate::state::{lock, workspace_roots, AppState};
+use crate::terminal::TerminalBackend;
 
 /// 輪詢間隔。
 pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -102,8 +104,7 @@ struct Sample {
 }
 
 /// 取樣（不持有任何鎖）：探索終端機 → 一次 `ps` → 只對探索到的 tty 批次取 cwd。
-fn sample(state: &AppState) -> Result<Sample, CueError> {
-    let backend = state.backend();
+fn sample(backend: &dyn TerminalBackend) -> Result<Sample, CueError> {
     if !backend.is_running() {
         return Ok(Sample { discovered: Vec::new(), foregrounds: HashMap::new(), cwds: HashMap::new() });
     }
@@ -119,11 +120,17 @@ fn sample(state: &AppState) -> Result<Sample, CueError> {
 
 /// 執行一輪探索並合併，回傳存活的工作階段數。
 fn run_round(state: &AppState) -> Result<usize, CueError> {
-    let s = sample(state)?;
+    let backend = state.backend();
+    let s = sample(backend.as_ref())?;
 
     let mut config = lock(&state.config);
     let roots = workspace_roots(&config);
     let mut registry = lock(&state.registry);
+    // 取樣期間切換了後端：這輪是舊後端的結果，合併進已清空的登錄會讓舊節點又出現。
+    // 直接丟掉，切換時已要求立即探索，下一輪會用新後端。
+    if !Arc::ptr_eq(&backend, &state.backend()) {
+        return Ok(registry.nodes().iter().filter(|n| n.alive).count());
+    }
     let outcome = registry.merge(&s.discovered, &s.foregrounds, &s.cwds, &roots, &mut config);
     if outcome.config_changed {
         state.save_config(&config);

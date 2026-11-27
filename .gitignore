@@ -25,4 +25,7 @@ npm-debug.log*
 *.swp
 
 # Claude Code 本機設定
+.claude/launch.json
+
+# codegraph 
 /.codegraph/

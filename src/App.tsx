@@ -4,18 +4,19 @@ import { Layout } from "./components/shell/Layout"
 import { PermissionBanner } from "./components/shell/PermissionBanner"
 import { TitleBar } from "./components/shell/TitleBar"
 import { useNativeMenu } from "./hooks/useNativeMenu"
-import { getUiPrefs } from "./ipc/api"
-import { onBranchChanged, subscribeSnapshots } from "./ipc/events"
+import { onBranchChanged, subscribeSnapshots, subscribeUiPrefs } from "./ipc/events"
 import { useCue } from "./store/useCue"
 
 function App() {
   useNativeMenu()
   useEffect(() => {
     const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
-    getUiPrefs().then(setUiPrefs).catch(reportError)
+    // 偏好設定視窗修改開關時，主視窗經由事件即時更新。
+    const stopUiPrefs = subscribeUiPrefs(setUiPrefs, reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {
+      stopUiPrefs()
       stopSnapshots()
       stopBranches()
     }

@@ -41,14 +41,27 @@
   - `PrefsApp` 收到 `prefs-tab` 時切換分頁。
 - **驗證**：三個入口都能開啟；已開啟時聚焦並切換分頁；關閉後重開位置保留。
 
-### 4-3-02 feat: 一般、終端機、通知、進階分頁
-- **UI**：是
-- **預計檔案**（6）：`src/prefs/tabs/GeneralTab.tsx`、`src/prefs/tabs/TerminalTab.tsx`、`src/prefs/tabs/NotificationTab.tsx`、`src/prefs/tabs/AdvancedTab.tsx`、`src/ipc/api.ts`、`src-tauri/src/commands.rs`
+### 4-3-02a feat: 偏好設定的後端指令與跨視窗同步
+- **UI**：否
+- **預計檔案**（8）：`src-tauri/src/config.rs`、`src-tauri/src/state.rs`、`src-tauri/src/discovery.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`、`src/ipc/api.ts`、`src/ipc/events.ts`、`src/App.tsx`
 - **實作重點**：
+  - `UiPrefs` 加入 `notificationsEnabled`（`preferences.notificationsEnabled`，預設 true；5-2-02 使用）。`config.rs` 加入設定 `defaultOpenMode`（`null` 清除＝記住上次選擇）與後端偏好的方法。
+  - `state.rs`：後端與選擇結果改為可替換，`switch_backend(pref)` 重新選擇後端、清空登錄（舊後端的節點不殘留成「已結束」，等同以新後端重新啟動），並要求立即探索。探索迴圈在合併前確認後端沒有在取樣期間被換掉，否則丟棄該輪。
+  - 新指令：`set_terminal_backend`、`set_default_open_mode`、`set_notifications_enabled`、`reveal_cue_dir`（固定路徑 `~/.cue`，不存在時先建立，以 `/usr/bin/open` 開啟）、`get_hook_script_path`（`~/.cue/bin/cue-notify` 的絕對路徑）、`get_prefs_overview`（後端偏好、`defaultOpenMode`、iTerm2 是否安裝，供偏好設定視窗初始化）。
+  - 置頂／音效／通知變動時送出 `ui-prefs-changed`（完整 `UiPrefs`）；後端與開啟方式變動後重新送出快照，主視窗即時反映。
+  - 前端 `api.ts`、`events.ts` 對應函式與 `onUiPrefsChanged`；主視窗在 `App.tsx` 訂閱。
+- **驗證**：`cargo test`（偏好讀寫、後端切換的純邏輯）；`pnpm verify`。
+
+### 4-3-02b feat: 一般、終端機、通知、進階分頁
+- **UI**：是
+- **預計檔案**（7）：`src/prefs/tabs/GeneralTab.tsx`、`src/prefs/tabs/TerminalTab.tsx`、`src/prefs/tabs/NotificationTab.tsx`、`src/prefs/tabs/AdvancedTab.tsx`、`src/prefs/controls.tsx`、`src/prefs/PrefsApp.tsx`、`src/__tests__/prefs.test.tsx`
+- **實作重點**：
+  - `controls.tsx`：共用的開關列、單選群組、說明文字。
   - **一般**：新工作階段預設開啟方式（`defaultOpenMode`；選項「記住上次選擇」＝不設定）、視窗置頂。
-  - **終端機**：終端機後端（自動偵測／iTerm2／終端機），切換後立即生效（`set_terminal_backend` 重新選擇後端並重新探索）；未安裝 iTerm2 時該選項停用並說明。iTerm2 Socket 精準分頁開關與開啟引導（「於 iTerm2 勾選 `Settings › General › Magic › Enable Python API`，無須安裝 Python 或開啟輔助使用權限；首次連線 iTerm2 可能詢問一次」）——開關本身在 7-2-05 生效，本 Commit 先顯示為停用並註明「即將推出」。
-  - **通知**：音效開關、macOS 通知開關（`preferences.notificationsEnabled`，預設 true；5-2-02 使用）。
-  - **進階**：在 Finder 開啟 `~/.cue`、顯示 Hook 腳本路徑 `~/.cue/bin/cue-notify`。
+  - **終端機**：終端機後端（自動偵測／iTerm2／終端機），切換後立即生效；未安裝 iTerm2 時該選項停用並說明。iTerm2 Socket 精準分頁開關與開啟引導（「於 iTerm2 勾選 `Settings › General › Magic › Enable Python API`，無須安裝 Python 或開啟輔助使用權限；首次連線 iTerm2 可能詢問一次」）——開關本身在 7-2-05 生效，本 Commit 先顯示為停用並註明「即將推出」。
+  - **通知**：音效開關、macOS 通知開關。
+  - **進階**：在 Finder 開啟 `~/.cue`、顯示 Hook 腳本路徑。
+  - `PrefsApp` 依分頁顯示對應內容。
 - **驗證**：每個設定變更後重開仍保留，主視窗即時反映。
 
 ### 4-3-03 feat: 外觀分頁的主題縮圖與即時預覽
