@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react"
 import { Finder } from "../../components/icons/Icons"
 import { getHookScriptPath, revealCueDir } from "../../ipc/api"
-import { Code, SettingRow, SettingsGroup, type RunChange } from "../controls"
-
-const BUTTON_CLASS =
-  "flex shrink-0 items-center gap-1.5 rounded-sm border border-border-strong px-2.5 py-1 text-[12px] leading-4 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring"
+import { BUTTON_CLASS, Code, SettingRow, SettingsGroup, type RunChange } from "../controls"
 
 /** 取不到路徑時維持顯示預設位置。 */
 function ignoreHookPathError() {}

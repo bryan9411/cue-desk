@@ -5,18 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   listeners: new Map<string, (event: { payload: unknown }) => void>(),
+  openDialog: vi.fn(),
+  askDialog: vi.fn(),
 }))
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }))
 vi.mock("@tauri-apps/api/event", () => ({
+  emit: vi.fn(async () => {}),
   listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
     mocks.listeners.set(name, handler)
     return () => mocks.listeners.delete(name)
   }),
 }))
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ label: "prefs", setTheme: vi.fn(async () => {}) }),
+}))
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.openDialog, ask: mocks.askDialog }))
 
 import { BottomBar } from "../components/sidebar/BottomBar"
-import type { PrefsOverview, ThemePrefs, UiPrefs } from "../ipc/api"
+import type { CustomTheme, PrefsOverview, ThemePrefs, UiPrefs } from "../ipc/api"
 import { PREFS_TAB } from "../ipc/events"
 import { PrefsApp } from "../prefs/PrefsApp"
 import { useCue } from "../store/useCue"
@@ -33,7 +40,9 @@ let root: Root
 beforeEach(() => {
   mocks.invoke.mockReset().mockResolvedValue(undefined)
   mocks.listeners.clear()
-  useCue.setState({ lastError: null })
+  mocks.openDialog.mockReset().mockResolvedValue(null)
+  mocks.askDialog.mockReset().mockResolvedValue(false)
+  useCue.setState({ lastError: null, customThemes: [] })
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -143,6 +152,113 @@ function dragTo(slider: HTMLInputElement, value: number) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, String(value))
   slider.dispatchEvent(new Event("input", { bubbles: true }))
 }
+
+const ANSI = Array.from({ length: 16 }, (_, i) => `#${(i * 16).toString(16).padStart(2, "0")}4080`)
+
+const OCEAN: CustomTheme = {
+  id: "custom-1700000000000",
+  name: "Ocean <b>深海</b>",
+  palette: { background: "#101820", foreground: "#e0e0e0", ansi: ANSI },
+}
+
+function buttonLabelled(label: string): HTMLButtonElement {
+  const found = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+  if (!found) throw new Error(`找不到按鈕：${label}`)
+  return found
+}
+
+function buttonWithText(text: string): HTMLButtonElement {
+  const found = [...container.querySelectorAll("button")].find((b) => b.textContent === text)
+  if (!found) throw new Error(`找不到按鈕：${text}`)
+  return found
+}
+
+function nameInput(): HTMLInputElement {
+  const found = container.querySelector<HTMLInputElement>('input[type="text"]')
+  if (!found) throw new Error("找不到名稱輸入框")
+  return found
+}
+
+function typeInto(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value)
+  input.dispatchEvent(new Event("input", { bubbles: true }))
+}
+
+function press(target: HTMLElement, key: string) {
+  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+}
+
+async function renderAppearance() {
+  await renderPrefs("appearance", { get_theme_prefs: THEME_PREFS, get_system_appearance: "light" })
+}
+
+describe("外觀：我的主題", () => {
+  it("沒有主題時顯示說明；選擇 .itermcolors 後匯入，取消選擇則不匯入", async () => {
+    useCue.setState({ themeId: "paper" })
+    await renderAppearance()
+    expect(container.textContent).toContain("還沒有匯入的主題。")
+
+    await act(async () => buttonWithText("選擇檔案…").click())
+    expect(mocks.openDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ multiple: false, filters: [{ name: "iTerm2 配色", extensions: ["itermcolors"] }] }),
+    )
+    expect(mocks.invoke).not.toHaveBeenCalledWith("import_itermcolors", expect.anything())
+
+    mocks.openDialog.mockResolvedValue("/Users/me/Ocean.itermcolors")
+    await act(async () => buttonWithText("選擇檔案…").click())
+    expect(mocks.invoke).toHaveBeenCalledWith("import_itermcolors", { path: "/Users/me/Ocean.itermcolors" })
+  })
+
+  it("卡片名稱以純文字顯示，點擊套用", async () => {
+    useCue.setState({ themeId: "paper", customThemes: [OCEAN] })
+    await renderAppearance()
+    expect(container.textContent).not.toContain("還沒有匯入的主題。")
+    const group = container.querySelector('[role="group"][aria-label="我的主題"]')
+    expect(group?.textContent).toContain("Ocean <b>深海</b>")
+    expect(group?.querySelector("b")).toBeNull()
+
+    const card = [...(group?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.includes("Ocean"))
+    await act(async () => card?.click())
+    expect(mocks.invoke).toHaveBeenCalledWith("set_theme_prefs", { patch: { theme: OCEAN.id } })
+  })
+
+  it("重新命名：Enter 保存、Esc 取消，名稱沒變不送出", async () => {
+    useCue.setState({ themeId: "paper", customThemes: [OCEAN] })
+    await renderAppearance()
+
+    act(() => buttonLabelled(`重新命名「${OCEAN.name}」`).click())
+    act(() => press(nameInput(), "Escape"))
+    expect(container.querySelector('input[type="text"]')).toBeNull()
+    expect(document.activeElement).toBe(buttonLabelled(`重新命名「${OCEAN.name}」`))
+
+    act(() => buttonLabelled(`重新命名「${OCEAN.name}」`).click())
+    await act(async () => press(nameInput(), "Enter"))
+    expect(mocks.invoke).not.toHaveBeenCalledWith("rename_custom_theme", expect.anything())
+
+    act(() => buttonLabelled(`重新命名「${OCEAN.name}」`).click())
+    const input = nameInput()
+    act(() => typeInto(input, "深海"))
+    await act(async () => press(input, "Enter"))
+    expect(mocks.invoke).toHaveBeenCalledWith("rename_custom_theme", { id: OCEAN.id, name: "深海" })
+    expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "rename_custom_theme")).toHaveLength(1)
+  })
+
+  it("刪除前確認；正在使用時說明會改回預設主題，取消則不刪除", async () => {
+    useCue.setState({ themeId: OCEAN.id, customThemes: [OCEAN] })
+    await renderAppearance()
+
+    await act(async () => buttonLabelled(`刪除「${OCEAN.name}」`).click())
+    expect(mocks.askDialog).toHaveBeenCalledWith(
+      expect.stringContaining("刪除後會改回預設主題"),
+      expect.objectContaining({ title: "刪除主題", okLabel: "刪除" }),
+    )
+    expect(mocks.invoke).not.toHaveBeenCalledWith("delete_custom_theme", expect.anything())
+
+    mocks.askDialog.mockResolvedValue(true)
+    await act(async () => buttonLabelled(`刪除「${OCEAN.name}」`).click())
+    expect(mocks.invoke).toHaveBeenCalledWith("delete_custom_theme", { id: OCEAN.id })
+  })
+})
 
 describe("偏好設定分頁", () => {
   it("一般：預設開啟方式與視窗置頂", async () => {

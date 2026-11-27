@@ -7,6 +7,10 @@ export type RunChange = (task: () => Promise<unknown>) => Promise<void>
 
 const ROW_CLASS = "flex items-start justify-between gap-6 border-b border-border-subtle py-3"
 
+/** 設定列右側的一般按鈕，例如「在 Finder 中顯示」。 */
+export const BUTTON_CLASS =
+  "flex shrink-0 items-center gap-1.5 rounded-sm border border-border-strong px-2.5 py-1 text-[12px] leading-4 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+
 /** 一組相關設定，標題放在上方的細線之前。 */
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   const titleId = useId()

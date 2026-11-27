@@ -268,3 +268,33 @@ export function Finder(props: IconProps) {
     </Icon>
   )
 }
+
+/** 重新命名：斜放的筆。 */
+export function Pencil(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M15.5 5.5l3 3L9 18l-4 1 1-4z" />
+      <path d="M13.5 7.5l3 3" />
+    </Icon>
+  )
+}
+
+/** 刪除：有蓋的垃圾桶。 */
+export function Trash(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2" />
+      <path d="M6.5 7l.8 11.6a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10.5 11v5M13.5 11v5" />
+    </Icon>
+  )
+}
+
+/** 匯入：箭頭落進托盤。 */
+export function Import(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4v10M8 10.5l4 4 4-4" />
+      <path d="M4.5 14v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4" />
+    </Icon>
+  )
+}
