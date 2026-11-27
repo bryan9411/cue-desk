@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { toCueError, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
+import { toCueError, type CustomTheme, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
 import type { BackendInfo, BranchChange, Capabilities, CueError, SessionNode, Snapshot, Workspace } from "../types"
 
 /**
@@ -44,6 +44,8 @@ export interface CueState {
   dropFeedback: DropFeedback | null
   /** 已提交的主題 id（預覽中的主題不算）；主題引擎套用第一個主題前為 `null`。 */
   themeId: string | null
+  /** 使用者匯入的「我的主題」，依建立順序；尚未取得或取不到時為空陣列。 */
+  customThemes: CustomTheme[]
   /** 目前的視窗型態，跟隨視窗寬度；切換只改變畫面配置，其他狀態完全保留。 */
   layout: Layout
   /** 置頂與音效開關；尚未從後端取得前為 `null`。 */
@@ -62,6 +64,8 @@ export interface CueState {
   setDropFeedback: (feedback: DropFeedback | null) => void
   /** 只記錄 id；套用到畫面由主題引擎負責。 */
   setThemeId: (themeId: string) => void
+  /** 以 Rust 送來的完整清單取代「我的主題」。 */
+  setCustomThemes: (customThemes: CustomTheme[]) => void
   setLayout: (layout: Layout) => void
   /** 以後端回傳的開關取代目前值。 */
   setUiPrefs: (uiPrefs: UiPrefs) => void
@@ -78,6 +82,7 @@ export const useCue = create<CueState>()((set) => ({
   dropTarget: null,
   dropFeedback: null,
   themeId: null,
+  customThemes: [],
   layout: currentLayout(),
   uiPrefs: null,
 
@@ -110,6 +115,7 @@ export const useCue = create<CueState>()((set) => ({
   setDropTarget: (dropTarget) => set((state) => (state.dropTarget === dropTarget ? state : { dropTarget })),
   setDropFeedback: (dropFeedback) => set({ dropFeedback }),
   setThemeId: (themeId) => set((state) => (state.themeId === themeId ? state : { themeId })),
+  setCustomThemes: (customThemes) => set({ customThemes }),
   setLayout: (layout) => set((state) => (state.layout === layout ? state : { layout })),
   setUiPrefs: (uiPrefs) => set({ uiPrefs }),
 }))

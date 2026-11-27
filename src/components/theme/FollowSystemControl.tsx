@@ -1,10 +1,17 @@
 // 「跟隨系統深淺色」開關，開啟時可分別指定淺色與深色時使用的主題。
 import { useEffect, useId, useState, type ChangeEvent } from "react"
-import { getSystemAppearance, setThemePrefs, type SystemAppearance, type ThemePrefs } from "../../ipc/api"
+import {
+  getSystemAppearance,
+  setThemePrefs,
+  type CustomTheme,
+  type SystemAppearance,
+  type ThemePrefs,
+} from "../../ipc/api"
 import { useThemePrefs } from "../../hooks/useThemePrefs"
 import { SwitchRow, type RunChange } from "../../prefs/controls"
 import { onSystemAppearanceChanged } from "../../themes/followSystem"
-import { allThemes } from "../../themes/registry"
+import { useCue } from "../../store/useCue"
+import { allThemes, customThemeDefs } from "../../themes/registry"
 import type { ThemeAppearance } from "../../themes/types"
 
 const APPEARANCE_TEXT: Record<SystemAppearance, string> = {
@@ -20,9 +27,9 @@ const SLOT_KEY = {
 const SELECT_CLASS =
   "w-48 rounded-sm border border-border-strong bg-base px-2 py-1 text-[13px] leading-5 text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
 
-/** 依分組列出指定明暗的主題；沒有符合主題的分組不列出。 */
-function themeSectionsFor(appearance: ThemeAppearance) {
-  return allThemes()
+/** 依分組列出指定明暗的主題（含我的主題）；沒有符合主題的分組不列出。 */
+function themeSectionsFor(appearance: ThemeAppearance, customThemes: readonly CustomTheme[]) {
+  return allThemes(customThemeDefs(customThemes))
     .map((section) => ({ ...section, themes: section.themes.filter((theme) => theme.appearance === appearance) }))
     .filter((section) => section.themes.length > 0)
 }
@@ -48,7 +55,8 @@ interface ThemeSlotRowProps {
 /** 一列主題下拉選單，只列出與這一列相同明暗的主題。 */
 function ThemeSlotRow({ slot, value, systemAppearance, onChange }: ThemeSlotRowProps) {
   const id = useId()
-  const sections = themeSectionsFor(slot)
+  const customThemes = useCue((s) => s.customThemes)
+  const sections = themeSectionsFor(slot, customThemes)
 
   function handleChange(e: ChangeEvent<HTMLSelectElement>) {
     onChange(slot, e.target.value)

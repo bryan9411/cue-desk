@@ -42,16 +42,20 @@ export function handleMenuAction(menu: MenuAction): void {
   }
 }
 
-/** 已提交的主題換了（含其他視窗提交、跟隨系統切換）就重建選單；預覽不算。 */
-function syncOnThemeChange(state: CueState, previous: CueState): void {
-  if (state.themeId !== previous.themeId) void syncThemeMenu()
+/**
+ * 已提交的主題換了（含其他視窗提交、跟隨系統切換），或我的主題有增刪、改名，就重建選單；預覽不算。
+ */
+function syncOnMenuChange(state: CueState, previous: CueState): void {
+  const themeChanged = state.themeId !== previous.themeId
+  const customChanged = state.customThemes !== previous.customThemes
+  if (themeChanged || customChanged) void syncThemeMenu()
 }
 
-/** 在主視窗掛載一次：先依目前主題建好選單，再跟著主題變動與選單點擊。 */
+/** 在主視窗掛載一次：先依目前主題建好選單，再跟著主題、我的主題變動與選單點擊。 */
 export function useNativeMenu(): void {
   useEffect(() => {
     void syncThemeMenu()
-    const stopStore = useCue.subscribe(syncOnThemeChange)
+    const stopStore = useCue.subscribe(syncOnMenuChange)
     const stopMenu = onMenuAction(handleMenuAction)
     return () => {
       stopStore()

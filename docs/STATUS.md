@@ -118,7 +118,7 @@
 - [ ] **slice-4-4 .itermcolors 匯入** → `docs/slices/slice-4-4.md`
   - [x] 4-4-01 feat: 解析 .itermcolors 並轉換色彩空間
   - [x] 4-4-02a feat: 我的主題的儲存與後端指令
-  - [ ] 4-4-02b feat: 前端載入我的主題並同步選單
+  - [x] 4-4-02b feat: 前端載入我的主題並同步選單
   - [ ] 4-4-02c feat: 外觀分頁的我的主題管理
 - [ ] **slice-4-5 指令面板與首次啟動** → `docs/slices/slice-4-5.md`
   - [ ] 4-5-01 feat: 模糊搜尋與指令註冊表
