@@ -1,7 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from "react"
-
-/** 分頁 id，與 Rust 端開啟視窗時帶入的網址參數相同。 */
-export type PrefsTab = "general" | "terminal" | "appearance" | "notifications" | "advanced"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import type { PrefsTab } from "../ipc/api"
+import { onPrefsTab } from "../ipc/events"
 
 interface TabInfo {
   id: PrefsTab
@@ -65,6 +64,9 @@ export function PrefsApp() {
   const [activeTab, setActiveTab] = useState<PrefsTab>(initialTab)
   const tabRefs = useRef<Partial<Record<PrefsTab, HTMLButtonElement | null>>>({})
   const active = TABS.find((tab) => tab.id === activeTab) ?? TABS[0]
+
+  // 視窗已開啟時，從其他入口再次開啟（例如選單「外觀設定…」）會送來要切換的分頁。
+  useEffect(() => onPrefsTab(setActiveTab), [])
 
   function handleTabListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const next = tabIndexForKey(e.key, TABS.indexOf(active))

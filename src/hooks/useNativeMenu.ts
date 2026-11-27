@@ -30,7 +30,7 @@ function selectTheme(id: string): void {
   commitTheme(id).catch(reportError)
 }
 
-/** 處理選單點擊。偏好設定與外觀設定需要偏好設定視窗，這裡不處理。 */
+/** 處理轉給主視窗的選單點擊。 */
 export function handleMenuAction(menu: MenuAction): void {
   switch (menu.action) {
     case "toggle-layout":

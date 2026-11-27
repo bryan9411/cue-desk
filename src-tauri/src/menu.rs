@@ -1,7 +1,7 @@
 //! macOS 原生選單列：App、編輯、顯示（含主題子選單）、視窗。
 //!
 //! 主題清單由前端提供（匯入的主題只有前端知道），每次清單或目前主題變動時整份重建。
-//! 自訂項目被點擊時只把動作轉給主視窗，實際行為由前端決定。
+//! 偏好設定與外觀設定在 Rust 端直接開啟偏好設定視窗；其他自訂項目把動作轉給主視窗，由前端決定行為。
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{
@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use crate::config::is_valid_theme_id;
 use crate::error::CueError;
 use crate::window_state::MAIN_WINDOW;
+use crate::windows::{self, PrefsTab};
 
 /// 選單項目被點擊時送給主視窗的事件名稱，內容為 [`MenuAction`]。
 pub const MENU_ACTION: &str = "menu-action";
@@ -29,13 +30,20 @@ const THEME_NAME_MAX_CHARS: usize = 60;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "action", rename_all = "kebab-case")]
 pub enum MenuAction {
-    Preferences,
     ToggleLayout,
     #[serde(rename_all = "camelCase")]
     Theme {
         theme_id: String,
     },
-    AppearanceSettings,
+}
+
+/// 自訂項目被點擊後要做的事。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuCommand {
+    /// 開啟偏好設定視窗；有指定分頁時切過去，沒有時維持原本的分頁。
+    OpenPrefs(Option<PrefsTab>),
+    /// 交給主視窗的前端處理。
+    Frontend(MenuAction),
 }
 
 /// 主題子選單中的一個分組，順序即顯示順序；沒有主題的分組不顯示。
@@ -53,15 +61,16 @@ pub struct ThemeMenuEntry {
     pub name: String,
 }
 
-/// 由選單項目 id 還原動作。內建項目（拷貝、結束等）的 id 不屬於任何動作，回傳 `None`。
-pub fn parse_menu_id(id: &str) -> Option<MenuAction> {
+/// 由選單項目 id 還原要做的事。內建項目（拷貝、結束等）的 id 不屬於任何動作，回傳 `None`。
+pub fn parse_menu_id(id: &str) -> Option<MenuCommand> {
     match id {
-        ID_PREFERENCES => Some(MenuAction::Preferences),
-        ID_TOGGLE_LAYOUT => Some(MenuAction::ToggleLayout),
-        ID_APPEARANCE => Some(MenuAction::AppearanceSettings),
+        ID_PREFERENCES => Some(MenuCommand::OpenPrefs(None)),
+        ID_APPEARANCE => Some(MenuCommand::OpenPrefs(Some(PrefsTab::Appearance))),
+        ID_TOGGLE_LAYOUT => Some(MenuCommand::Frontend(MenuAction::ToggleLayout)),
         _ => {
             let theme_id = id.strip_prefix(THEME_ID_PREFIX)?;
-            is_valid_theme_id(theme_id).then(|| MenuAction::Theme { theme_id: theme_id.to_owned() })
+            let action = is_valid_theme_id(theme_id).then(|| MenuAction::Theme { theme_id: theme_id.to_owned() })?;
+            Some(MenuCommand::Frontend(action))
         }
     }
 }
@@ -203,16 +212,31 @@ fn menu_error(e: tauri::Error) -> CueError {
     CueError::Io(format!("無法建立選單：{e}"))
 }
 
-/// 把自訂項目的點擊轉給主視窗。勾選項目被點擊時系統會自行切換勾選，
+/// 處理自訂項目的點擊。勾選項目被點擊時系統會自行切換勾選，
 /// 由前端套用主題後重建選單，勾選才會回到正確的主題。
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
-    let Some(action) = parse_menu_id(event.id().as_ref()) else {
-        return;
-    };
+    match parse_menu_id(event.id().as_ref()) {
+        Some(MenuCommand::OpenPrefs(tab)) => open_prefs(app, tab),
+        Some(MenuCommand::Frontend(action)) => forward_to_main(app, &action),
+        None => {}
+    }
+}
+
+/// 和 `open_prefs` 指令一樣離開主執行緒再建立視窗。主視窗關閉時也能開啟，所以不經過前端。
+fn open_prefs<R: Runtime>(app: &AppHandle<R>, tab: Option<PrefsTab>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = windows::open_prefs(&app, tab) {
+            eprintln!("[cue] {e:?}");
+        }
+    });
+}
+
+fn forward_to_main<R: Runtime>(app: &AppHandle<R>, action: &MenuAction) {
     if app.get_webview_window(MAIN_WINDOW).is_none() {
         return;
     }
-    if let Err(e) = app.emit_to(MAIN_WINDOW, MENU_ACTION, &action) {
+    if let Err(e) = app.emit_to(MAIN_WINDOW, MENU_ACTION, action) {
         eprintln!("[cue] 無法送出 {MENU_ACTION}：{e}");
     }
 }
@@ -230,10 +254,11 @@ mod tests {
 
     #[test]
     fn parses_custom_item_ids() {
-        assert_eq!(parse_menu_id("preferences"), Some(MenuAction::Preferences));
-        assert_eq!(parse_menu_id("toggle-layout"), Some(MenuAction::ToggleLayout));
-        assert_eq!(parse_menu_id("appearance-settings"), Some(MenuAction::AppearanceSettings));
-        assert_eq!(parse_menu_id(&theme_item_id("one-dark")), Some(MenuAction::Theme { theme_id: "one-dark".into() }));
+        assert_eq!(parse_menu_id("preferences"), Some(MenuCommand::OpenPrefs(None)));
+        assert_eq!(parse_menu_id("appearance-settings"), Some(MenuCommand::OpenPrefs(Some(PrefsTab::Appearance))));
+        assert_eq!(parse_menu_id("toggle-layout"), Some(MenuCommand::Frontend(MenuAction::ToggleLayout)));
+        let theme = MenuAction::Theme { theme_id: "one-dark".into() };
+        assert_eq!(parse_menu_id(&theme_item_id("one-dark")), Some(MenuCommand::Frontend(theme)));
     }
 
     #[test]
@@ -249,8 +274,6 @@ mod tests {
         assert_eq!(serde_json::to_value(theme).unwrap(), serde_json::json!({ "action": "theme", "themeId": "roast" }));
         let toggle = serde_json::to_value(MenuAction::ToggleLayout).unwrap();
         assert_eq!(toggle, serde_json::json!({ "action": "toggle-layout" }));
-        let appearance = serde_json::to_value(MenuAction::AppearanceSettings).unwrap();
-        assert_eq!(appearance, serde_json::json!({ "action": "appearance-settings" }));
     }
 
     #[test]

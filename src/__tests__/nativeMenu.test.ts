@@ -67,11 +67,4 @@ describe("handleMenuAction", () => {
     await flush()
     expect(invokedCommands()).toEqual(["toggle_layout"])
   })
-
-  it("偏好設定與外觀設定不呼叫任何 command", async () => {
-    handleMenuAction({ action: "preferences" })
-    handleMenuAction({ action: "appearance-settings" })
-    await flush()
-    expect(mocks.invoke).not.toHaveBeenCalled()
-  })
 })

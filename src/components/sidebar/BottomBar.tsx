@@ -1,10 +1,9 @@
-import { setSoundEnabled } from "../../ipc/api"
+import { openPrefs, setSoundEnabled } from "../../ipc/api"
 import { useCue } from "../../store/useCue"
 import type { BackendInfo } from "../../types"
 import { Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
 
 const ARRANGE_UNAVAILABLE = "將於雙螢幕功能完成後提供"
-const SETTINGS_UNAVAILABLE = "偏好設定視窗尚未提供"
 
 const BACKEND_NAME = { iterm2: "iTerm2", terminal: "終端機" } as const
 
@@ -79,6 +78,27 @@ function SoundToggle() {
   )
 }
 
+/** 開啟偏好設定視窗；已開啟時聚焦並維持原本的分頁。 */
+function SettingsButton() {
+  const reportError = useCue((s) => s.reportError)
+
+  function handleOpenPrefs() {
+    openPrefs().catch(reportError)
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleOpenPrefs}
+      aria-label="偏好設定"
+      title="偏好設定"
+      className={ICON_BUTTON_CLASS}
+    >
+      <Settings size={16} />
+    </button>
+  )
+}
+
 /** 側邊欄底部的控制列：上排是整理終端機視窗的動作，下排是終端機狀態與常用開關。 */
 export function BottomBar() {
   return (
@@ -96,15 +116,7 @@ export function BottomBar() {
       <div className="mt-1.5 flex items-center gap-1">
         <TerminalStatus />
         <SoundToggle />
-        <button
-          type="button"
-          aria-disabled="true"
-          aria-label="設定"
-          title={SETTINGS_UNAVAILABLE}
-          className={ICON_BUTTON_CLASS}
-        >
-          <Settings size={16} />
-        </button>
+        <SettingsButton />
       </div>
     </div>
   )

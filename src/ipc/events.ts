@@ -1,7 +1,7 @@
 // Rust 端事件的訂閱與取消。
 import { listen } from "@tauri-apps/api/event"
 import type { BranchChange, CueError, Snapshot } from "../types"
-import { getAutomationDenied, getSnapshot, THEME_CHANGED, toCueError, type ThemePrefs } from "./api"
+import { getAutomationDenied, getSnapshot, THEME_CHANGED, toCueError, type PrefsTab, type ThemePrefs } from "./api"
 import { syncUnlisten } from "./unlisten"
 
 /** 快照有變動時 Rust 送出的事件名稱，內容為完整快照。 */
@@ -10,17 +10,15 @@ export const SESSIONS_UPDATED = "sessions-updated"
 export const GIT_BRANCH_CHANGED = "git-branch-changed"
 /** 原生選單的自訂項目被點擊時 Rust 送給主視窗的事件名稱。 */
 export const MENU_ACTION = "menu-action"
+/** 偏好設定視窗已開啟時，再次要求開啟會送給它的事件名稱，內容為要切換到的分頁。 */
+export const PREFS_TAB = "prefs-tab"
 /** 終端機腳本因自動化權限被拒而失敗時 Rust 送出的事件名稱（沒有內容）。 */
 export const AUTOMATION_DENIED = "automation-denied"
 /** 權限被拒之後有終端機腳本成功執行時 Rust 送出的事件名稱（沒有內容）。 */
 export const AUTOMATION_GRANTED = "automation-granted"
 
-/** 原生選單的動作；內建項目（拷貝、結束等）由系統處理，不會送來。 */
-export type MenuAction =
-  | { action: "preferences" }
-  | { action: "toggle-layout" }
-  | { action: "theme"; themeId: string }
-  | { action: "appearance-settings" }
+/** 原生選單的動作；內建項目（拷貝、結束等）由系統處理，偏好設定由 Rust 直接開視窗，都不會送來。 */
+export type MenuAction = { action: "toggle-layout" } | { action: "theme"; themeId: string }
 
 /** 訂閱 `sessions-updated`；回傳的函式可在任何時候呼叫以取消（含訂閱尚未完成時）。 */
 export function onSessionsUpdated(handler: (snapshot: Snapshot) => void): () => void {
@@ -43,6 +41,11 @@ export function onThemeChanged(handler: (prefs: ThemePrefs) => void): () => void
 /** 訂閱 `menu-action`；取消方式同 `onSessionsUpdated`。 */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {
   return subscribe(MENU_ACTION, handler)
+}
+
+/** 訂閱 `prefs-tab`（只送給偏好設定視窗）；取消方式同 `onSessionsUpdated`。 */
+export function onPrefsTab(handler: (tab: PrefsTab) => void): () => void {
+  return subscribe(PREFS_TAB, handler)
 }
 
 /** 訂閱失敗時沒有可做的補救；初始快照仍會載入。 */

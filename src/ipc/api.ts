@@ -100,6 +100,14 @@ export function toggleLayout(): Promise<Layout> {
   return call<Layout>("toggle_layout")
 }
 
+/** 偏好設定視窗的分頁。 */
+export type PrefsTab = "general" | "terminal" | "appearance" | "notifications" | "advanced"
+
+/** 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去，沒指定時維持原本的分頁。 */
+export function openPrefs(tab?: PrefsTab): Promise<void> {
+  return call<void>("open_prefs", { tab: tab ?? null })
+}
+
 /** 底部控制列的開關：主視窗置頂與通知音效。 */
 export interface UiPrefs {
   alwaysOnTop: boolean
