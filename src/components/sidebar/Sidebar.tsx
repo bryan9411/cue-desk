@@ -53,7 +53,7 @@ export function Sidebar() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-sidebar text-primary">
+    <div className="flex min-h-0 flex-1 flex-col bg-sidebar-effective text-primary">
       {lastError && <DismissibleAlert text={lastError.message} onDismiss={dismissLastError} />}
       {listFeedback && <DismissibleAlert text={listFeedback.text} onDismiss={dismissListFeedback} />}
 

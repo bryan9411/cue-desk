@@ -5,15 +5,20 @@ const mocks = vi.hoisted(() => ({
   getThemePrefs: vi.fn(),
   setThemePrefs: vi.fn(),
   setTheme: vi.fn(),
+  setVibrancy: vi.fn(),
+  windowLabel: "main",
   themeHandlers: [] as ((prefs: ThemePrefs) => void)[],
   stopThemeEvents: vi.fn(),
 }))
 
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTheme: mocks.setTheme }) }))
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ label: mocks.windowLabel, setTheme: mocks.setTheme }),
+}))
 vi.mock("../../ipc/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../ipc/api")>()),
   getThemePrefs: mocks.getThemePrefs,
   setThemePrefs: mocks.setThemePrefs,
+  setVibrancy: mocks.setVibrancy,
 }))
 vi.mock("../../ipc/events", () => ({
   onThemeChanged: (handler: (prefs: ThemePrefs) => void) => {
@@ -25,32 +30,40 @@ vi.mock("../../ipc/events", () => ({
 import { useCue } from "../../store/useCue"
 import { STYLE_THEMES } from "../builtin"
 import { CLASSIC_THEMES } from "../classic"
-import { applyVars, cancelPreview, commitTheme, previewTheme, startThemeEngine } from "../engine"
+import { applyVars, backgroundVars, cancelPreview, commitTheme, previewTheme, startThemeEngine } from "../engine"
 import { allThemes, findTheme } from "../registry"
 import { CHARACTER_VAR_KEYS, REQUIRED_VAR_KEYS } from "../types"
 
-function prefs(theme: string): ThemePrefs {
-  return { theme, followSystem: false, lightTheme: "paper", darkTheme: "roast", firstRunCardShown: false }
+function prefs(theme: string, opacity = 1): ThemePrefs {
+  return { theme, followSystem: false, lightTheme: "paper", darkTheme: "roast", firstRunCardShown: false, opacity }
 }
 
 function cssVar(key: string): string {
   return document.documentElement.style.getPropertyValue(key)
 }
 
-function emitThemeChanged(theme: string) {
-  for (const handler of mocks.themeHandlers) handler(prefs(theme))
+function emitThemeChanged(theme: string, opacity = 1) {
+  for (const handler of mocks.themeHandlers) handler(prefs(theme, opacity))
 }
 
-/** 以指定主題啟動引擎，回傳取消訂閱的函式。 */
-async function startWith(theme: string) {
-  mocks.getThemePrefs.mockResolvedValue(prefs(theme))
+/** 以指定主題與不透明度啟動引擎，回傳取消訂閱的函式。 */
+async function startWith(theme: string, opacity = 1) {
+  mocks.getThemePrefs.mockResolvedValue(prefs(theme, opacity))
   return startThemeEngine()
+}
+
+function mixed(bgKey: string, percent: number): string {
+  return `color-mix(in srgb, var(${bgKey}) ${percent}%, transparent)`
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.themeHandlers.length = 0
   mocks.setTheme.mockResolvedValue(undefined)
+  mocks.setVibrancy.mockImplementation(async (enabled: boolean) =>
+    enabled ? { active: true, reason: null } : { active: false, reason: "solid_theme" },
+  )
+  mocks.windowLabel = "main"
   mocks.setThemePrefs.mockImplementation(async (patch: Partial<ThemePrefs>) => ({ ...prefs("paper"), ...patch }))
   useCue.setState({ themeId: null })
   document.documentElement.removeAttribute("style")
@@ -167,5 +180,56 @@ describe("theme-changed", () => {
     const stop = await startWith("paper")
     stop()
     expect(mocks.stopThemeEvents).toHaveBeenCalledOnce()
+  })
+})
+
+describe("毛玻璃與背景透明度", () => {
+  it("依不透明度混合底色與透明", () => {
+    expect(backgroundVars(0.85)).toEqual({
+      "--bg-base-effective": mixed("--bg-base", 85),
+      "--bg-sidebar-effective": mixed("--bg-sidebar", 85),
+    })
+  })
+
+  it("啟動時套用保存的不透明度並開啟毛玻璃", async () => {
+    await startWith("paper", 0.8)
+    expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 80))
+    expect(cssVar("--bg-sidebar-effective")).toBe(mixed("--bg-sidebar", 80))
+    expect(mocks.setVibrancy).toHaveBeenLastCalledWith(true)
+  })
+
+  it("實色主題清除毛玻璃並強制不透明，保存的不透明度不變", async () => {
+    await startWith("paper", 0.8)
+    previewTheme("brutal")
+    expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 100))
+    expect(mocks.setVibrancy).toHaveBeenLastCalledWith(false)
+
+    cancelPreview()
+    expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 80))
+    expect(mocks.setVibrancy).toHaveBeenLastCalledWith(true)
+  })
+
+  it("其他視窗調整不透明度時只重畫背景，預覽中的主題不變", async () => {
+    await startWith("paper", 0.9)
+    previewTheme("roast")
+    emitThemeChanged("paper", 0.75)
+    expect(cssVar("--bg-base")).toBe("#1D1B18")
+    expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 75))
+  })
+
+  it("系統無法套用毛玻璃時背景改回不透明，之後套用成功再恢復", async () => {
+    mocks.setVibrancy.mockResolvedValueOnce({ active: false, reason: "unavailable" })
+    await startWith("paper", 0.8)
+    await vi.waitFor(() => expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 100)))
+
+    previewTheme("roast")
+    await vi.waitFor(() => expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 80)))
+  })
+
+  it("主視窗以外的視窗不碰毛玻璃，背景一律不透明", async () => {
+    mocks.windowLabel = "preferences"
+    await startWith("paper", 0.8)
+    expect(cssVar("--bg-base-effective")).toBe(mixed("--bg-base", 100))
+    expect(mocks.setVibrancy).not.toHaveBeenCalled()
   })
 })

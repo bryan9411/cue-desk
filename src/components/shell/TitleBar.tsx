@@ -30,7 +30,7 @@ export function TitleBar() {
   }
 
   return (
-    <div className="shrink-0 bg-sidebar [background-image:var(--texture)]">
+    <div className="shrink-0 bg-sidebar-effective [background-image:var(--texture)]">
       <header data-tauri-drag-region className="flex h-7 items-center gap-2 pr-2 pl-20 pb-1 box-content header-rule">
         <CueMark size={18} className="pointer-events-none shrink-0 text-accent" />
         <h1 className="pointer-events-none flex-1 truncate font-heading text-title leading-none [font-weight:var(--heading-weight)] [letter-spacing:var(--heading-tracking)] select-none">

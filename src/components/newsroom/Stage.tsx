@@ -50,7 +50,7 @@ export function Stage() {
   const showEmptyState = loaded && groups.length === 0
 
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-base px-5 pt-4 pb-6 text-primary">
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-base-effective px-5 pt-4 pb-6 text-primary">
       {showEmptyState ? (
         <p className="pt-6 text-[13px] leading-5 text-muted">加入工作區後，其中的每個終端機會在這裡占一張桌子。</p>
       ) : (

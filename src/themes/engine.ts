@@ -1,6 +1,6 @@
 // 主題的套用、預覽與提交。已提交的主題記在 store，預覽只改畫面、不寫設定。
 import { getCurrentWindow } from "@tauri-apps/api/window"
-import { getThemePrefs, setThemePrefs, type ThemePrefs } from "../ipc/api"
+import { getThemePrefs, setThemePrefs, setVibrancy, type ThemePrefs, type VibrancyStatus } from "../ipc/api"
 import { onThemeChanged } from "../ipc/events"
 import { useCue } from "../store/useCue"
 import { DEFAULT_THEME_ID } from "./builtin"
@@ -14,6 +14,17 @@ const CHARACTER_FALLBACKS: Record<CharacterVarKey, string> = {
   "--char-fill-2": "var(--bg-selected)",
   "--char-paper": "var(--bg-surface)",
 }
+
+/** 只有主視窗是透明視窗、底下鋪著毛玻璃；其他視窗的背景一律不透明。 */
+const MAIN_WINDOW_LABEL = "main"
+const OPAQUE = 1
+
+/** 使用者設定的背景不透明度。實色主題或無法套用毛玻璃時畫面改用不透明，但保留這個值。 */
+let savedOpacity = OPAQUE
+/** 系統無法套用毛玻璃時為 `false`：半透明背景底下會直接露出沒有模糊的桌面，所以改回不透明。 */
+let vibrancyAvailable = true
+/** 畫面上正在顯示的主題（含預覽中的），不透明度或毛玻璃狀態改變時用它重畫背景。 */
+let shownTheme: ThemeDef | null = null
 
 /** 主題要寫入的所有變數，含補上的角色色板。 */
 export function resolveVars(theme: ThemeDef): Record<string, string> {
@@ -33,6 +44,54 @@ export function applyVars(theme: ThemeDef, root: HTMLElement = document.document
   for (const [key, value] of Object.entries(resolveVars(theme))) root.style.setProperty(key, value)
 }
 
+/** 外殼背景實際使用的變數：把主題底色依不透明度與透明混合。 */
+export function backgroundVars(opacity: number): Record<string, string> {
+  const percent = `${Math.round(opacity * 100)}%`
+  return {
+    "--bg-base-effective": `color-mix(in srgb, var(--bg-base) ${percent}, transparent)`,
+    "--bg-sidebar-effective": `color-mix(in srgb, var(--bg-sidebar) ${percent}, transparent)`,
+  }
+}
+
+function isMainWindow(): boolean {
+  return getCurrentWindow().label === MAIN_WINDOW_LABEL
+}
+
+/** 這套主題在目前視窗實際使用的不透明度。 */
+function effectiveOpacity(theme: ThemeDef): number {
+  if (!theme.vibrancy || !vibrancyAvailable || !isMainWindow()) return OPAQUE
+  return savedOpacity
+}
+
+function applyBackground(theme: ThemeDef, root: HTMLElement = document.documentElement): void {
+  for (const [key, value] of Object.entries(backgroundVars(effectiveOpacity(theme)))) root.style.setProperty(key, value)
+}
+
+function redrawBackground(): void {
+  if (shownTheme) applyBackground(shownTheme)
+}
+
+/** 毛玻璃是否可用只在結果明確時更新；實色主題的停用不代表系統能不能套用。 */
+function handleVibrancyStatus(status: VibrancyStatus): void {
+  let available = vibrancyAvailable
+  if (status.active) available = true
+  else if (status.reason === "unavailable") available = false
+  if (available === vibrancyAvailable) return
+  vibrancyAvailable = available
+  redrawBackground()
+}
+
+/** 呼叫失敗時無從得知毛玻璃是否生效，當作無法套用，背景維持不透明。 */
+function handleVibrancyError(): void {
+  handleVibrancyStatus({ active: false, reason: "unavailable" })
+}
+
+/** 讓主視窗的毛玻璃跟隨主題：實色風格的主題清除毛玻璃。 */
+function syncVibrancy(theme: ThemeDef): void {
+  if (!isMainWindow()) return
+  setVibrancy(theme.vibrancy).then(handleVibrancyStatus, handleVibrancyError)
+}
+
 /** 設定失敗只影響紅黃綠燈、捲軸與原生選單的明暗，不影響主題本身。 */
 function ignoreWindowThemeError() {}
 
@@ -42,8 +101,11 @@ function setWindowAppearance(appearance: ThemeAppearance): void {
 }
 
 function show(theme: ThemeDef): void {
+  shownTheme = theme
   applyVars(theme)
+  applyBackground(theme)
   setWindowAppearance(theme.appearance)
+  syncVibrancy(theme)
 }
 
 /** 記為已提交並套用到畫面，不寫設定。 */
@@ -78,10 +140,15 @@ export async function commitTheme(id: string): Promise<void> {
 }
 
 /**
- * 套用其他視窗提交的主題。與已提交的主題相同時不動畫面：
+ * 套用其他視窗提交的主題與不透明度。主題與已提交的相同時不動畫面：
  * 自己提交後也會收到同一則事件，這時若正在預覽別的主題，不能被它蓋掉。
+ * 不透明度變動只重畫背景，預覽中的主題維持不變。
  */
 export function applyThemePrefs(prefs: ThemePrefs): void {
+  if (prefs.opacity !== savedOpacity) {
+    savedOpacity = prefs.opacity
+    redrawBackground()
+  }
   const theme = findTheme(prefs.theme)
   if (theme.id === useCue.getState().themeId) return
   adopt(theme)
@@ -96,6 +163,9 @@ export async function startThemeEngine(): Promise<() => void> {
   const stop = onThemeChanged(applyThemePrefs)
   const prefs = await getThemePrefs().catch(() => null)
   // 等待期間已收到事件時，事件較新，不再套用初始偏好。
-  if (useCue.getState().themeId === null) adopt(findTheme(prefs?.theme ?? DEFAULT_THEME_ID))
+  if (useCue.getState().themeId === null) {
+    savedOpacity = prefs?.opacity ?? OPAQUE
+    adopt(findTheme(prefs?.theme ?? DEFAULT_THEME_ID))
+  }
   return stop
 }

@@ -43,10 +43,12 @@ export interface ThemePrefs {
   lightTheme: string
   darkTheme: string
   firstRunCardShown: boolean
+  /** 外殼背景的不透明度（0.7～1.0）。實色主題一律不透明，但不改寫這個值。 */
+  opacity: number
 }
 
-/** 主題偏好的部分更新，省略的欄位維持原值。 */
-export type ThemePrefsPatch = Partial<ThemePrefs>
+/** 主題偏好的部分更新，省略的欄位維持原值。不透明度另以 `setOpacity` 設定。 */
+export type ThemePrefsPatch = Partial<Omit<ThemePrefs, "opacity">>
 
 /** 主題偏好有變動時 Rust 送出的事件名稱，內容為完整的 `ThemePrefs`（提交的視窗自己也會收到）。 */
 export const THEME_CHANGED = "theme-changed"
@@ -59,6 +61,24 @@ export function getThemePrefs(): Promise<ThemePrefs> {
 /** 部分更新主題偏好並持久化，回傳更新後的完整偏好。id 格式不合法時以 `invalid_theme` reject。 */
 export function setThemePrefs(patch: ThemePrefsPatch): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_theme_prefs", { patch })
+}
+
+/** 設定外殼背景的不透明度並持久化（超出 0.7～1.0 時夾回），回傳更新後的完整偏好；有變動時送出 `theme-changed`。 */
+export function setOpacity(value: number): Promise<ThemePrefs> {
+  return call<ThemePrefs>("set_opacity", { value })
+}
+
+/** 毛玻璃沒有生效的原因：目前是實色主題，或系統無法套用。 */
+export type VibrancyOffReason = "solid_theme" | "unavailable"
+
+export interface VibrancyStatus {
+  active: boolean
+  reason: VibrancyOffReason | null
+}
+
+/** 開啟或清除主視窗的毛玻璃，回傳是否生效與停用原因。 */
+export function setVibrancy(enabled: boolean): Promise<VibrancyStatus> {
+  return call<VibrancyStatus>("set_vibrancy", { enabled })
 }
 
 /** 原生選單「顯示 › 主題」中的一個分組；沒有主題的分組不顯示。 */

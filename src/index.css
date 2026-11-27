@@ -8,6 +8,9 @@
   /* 色彩 */
   --color-base: var(--bg-base);
   --color-sidebar: var(--bg-sidebar);
+  /* 外殼背景（標題列、側邊欄、舞台）：依背景透明度混合過的主題底色，透出底下的毛玻璃 */
+  --color-base-effective: var(--bg-base-effective);
+  --color-sidebar-effective: var(--bg-sidebar-effective);
   --color-surface: var(--bg-surface);
   --color-selected: var(--bg-selected);
   --color-border-subtle: var(--border-subtle);
@@ -101,6 +104,9 @@
   --char-fill: var(--accent);
   --char-fill-2: var(--bg-selected);
   --char-paper: var(--bg-surface);
+  /* 主題引擎依背景透明度覆寫；在那之前不透明。 */
+  --bg-base-effective: var(--bg-base);
+  --bg-sidebar-effective: var(--bg-sidebar);
 }
 
 /*
@@ -122,10 +128,13 @@ body,
   height: 100%;
 }
 
+/*
+ * 外殼元件鋪滿整個視窗並各自畫半透明背景；body 再畫一層的話透明度會疊加，毛玻璃就透不出來，
+ * 所以 body 保持透明。React 繪製前露出的是視窗本身的背景色。
+ */
 body {
   margin: 0;
-  background-color: var(--bg-base);
-  background-image: var(--texture);
+  background-color: transparent;
   color: var(--text-primary);
   font-family: var(--font-body);
 }
