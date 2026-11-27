@@ -20,6 +20,7 @@ pub const MENU_ACTION: &str = "menu-action";
 
 const ID_PREFERENCES: &str = "preferences";
 const ID_TOGGLE_LAYOUT: &str = "toggle-layout";
+const ID_COMMAND_PALETTE: &str = "command-palette";
 const ID_APPEARANCE: &str = "appearance-settings";
 const THEME_ID_PREFIX: &str = "theme:";
 
@@ -31,6 +32,7 @@ const THEME_NAME_MAX_CHARS: usize = 60;
 #[serde(tag = "action", rename_all = "kebab-case")]
 pub enum MenuAction {
     ToggleLayout,
+    CommandPalette,
     #[serde(rename_all = "camelCase")]
     Theme {
         theme_id: String,
@@ -67,6 +69,7 @@ pub fn parse_menu_id(id: &str) -> Option<MenuCommand> {
         ID_PREFERENCES => Some(MenuCommand::OpenPrefs(None)),
         ID_APPEARANCE => Some(MenuCommand::OpenPrefs(Some(PrefsTab::Appearance))),
         ID_TOGGLE_LAYOUT => Some(MenuCommand::Frontend(MenuAction::ToggleLayout)),
+        ID_COMMAND_PALETTE => Some(MenuCommand::Frontend(MenuAction::CommandPalette)),
         _ => {
             let theme_id = id.strip_prefix(THEME_ID_PREFIX)?;
             let action = is_valid_theme_id(theme_id).then(|| MenuAction::Theme { theme_id: theme_id.to_owned() })?;
@@ -158,7 +161,11 @@ fn view_submenu<R: Runtime>(
     sections: &[ThemeMenuSection],
     current: Option<&str>,
 ) -> tauri::Result<Submenu<R>> {
+    // Cmd + P 只在這裡註冊：選單快捷鍵在任何輸入框、Modal 或偏好設定視窗取得焦點時都有效。
+    let palette = MenuItemBuilder::with_id(ID_COMMAND_PALETTE, "指令面板…").accelerator("CmdOrCtrl+P").build(app)?;
     SubmenuBuilder::new(app, "顯示")
+        .item(&palette)
+        .separator()
         .text(ID_TOGGLE_LAYOUT, "切換寬版／窄版")
         .separator()
         .item(&theme_submenu(app, sections, current)?)
@@ -233,8 +240,16 @@ fn open_prefs<R: Runtime>(app: &AppHandle<R>, tab: Option<PrefsTab>) {
 }
 
 fn forward_to_main<R: Runtime>(app: &AppHandle<R>, action: &MenuAction) {
-    if app.get_webview_window(MAIN_WINDOW).is_none() {
+    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
         return;
+    };
+    // 指令面板開在主視窗；從偏好設定視窗按下時先把主視窗帶到前面，鍵盤輸入才會進到面板。
+    if *action == MenuAction::CommandPalette {
+        let _ = main.show();
+        let _ = main.unminimize();
+        if let Err(e) = main.set_focus() {
+            eprintln!("[cue] 無法聚焦主視窗：{e}");
+        }
     }
     if let Err(e) = app.emit_to(MAIN_WINDOW, MENU_ACTION, action) {
         eprintln!("[cue] 無法送出 {MENU_ACTION}：{e}");
@@ -257,6 +272,7 @@ mod tests {
         assert_eq!(parse_menu_id("preferences"), Some(MenuCommand::OpenPrefs(None)));
         assert_eq!(parse_menu_id("appearance-settings"), Some(MenuCommand::OpenPrefs(Some(PrefsTab::Appearance))));
         assert_eq!(parse_menu_id("toggle-layout"), Some(MenuCommand::Frontend(MenuAction::ToggleLayout)));
+        assert_eq!(parse_menu_id("command-palette"), Some(MenuCommand::Frontend(MenuAction::CommandPalette)));
         let theme = MenuAction::Theme { theme_id: "one-dark".into() };
         assert_eq!(parse_menu_id(&theme_item_id("one-dark")), Some(MenuCommand::Frontend(theme)));
     }
@@ -274,6 +290,8 @@ mod tests {
         assert_eq!(serde_json::to_value(theme).unwrap(), serde_json::json!({ "action": "theme", "themeId": "roast" }));
         let toggle = serde_json::to_value(MenuAction::ToggleLayout).unwrap();
         assert_eq!(toggle, serde_json::json!({ "action": "toggle-layout" }));
+        let palette = serde_json::to_value(MenuAction::CommandPalette).unwrap();
+        assert_eq!(palette, serde_json::json!({ "action": "command-palette" }));
     }
 
     #[test]

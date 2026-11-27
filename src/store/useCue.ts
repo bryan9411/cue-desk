@@ -41,6 +41,8 @@ export interface CueState {
   lastError: CueError | null
   /** 建立工作階段 Modal 要預選的工作區與開啟方式（省略時用預設開啟方式）；`null` 為未開啟。 */
   createModal: { workspaceId: string; mode?: OpenMode } | null
+  /** 指令面板是否開啟。 */
+  commandPaletteOpen: boolean
   /** 拖曳中游標所在的落點；沒有拖曳或不在落點上時為 `null`。 */
   dropTarget: string | null
   /** 最近一次放下的結果；工作階段節點顯示後即清除。 */
@@ -65,6 +67,9 @@ export interface CueState {
   reportError: (error: unknown) => void
   openCreateModal: (workspaceId: string, mode?: OpenMode) => void
   closeCreateModal: () => void
+  /** 已開啟時不變。 */
+  openCommandPalette: () => void
+  closeCommandPalette: () => void
   setDropTarget: (target: string | null) => void
   setDropFeedback: (feedback: DropFeedback | null) => void
   /** 只記錄 id；套用到畫面由主題引擎負責。 */
@@ -86,6 +91,7 @@ export const useCue = create<CueState>()((set) => ({
   preferredOpenMode: null,
   lastError: null,
   createModal: null,
+  commandPaletteOpen: false,
   dropTarget: null,
   dropFeedback: null,
   themeId: null,
@@ -119,6 +125,8 @@ export const useCue = create<CueState>()((set) => ({
   reportError: (error) => set({ lastError: toCueError(error) }),
   openCreateModal: (workspaceId, mode) => set({ createModal: { workspaceId, mode } }),
   closeCreateModal: () => set({ createModal: null }),
+  openCommandPalette: () => set({ commandPaletteOpen: true }),
+  closeCommandPalette: () => set({ commandPaletteOpen: false }),
   // 拖曳中每次游標移動都會呼叫，落點沒變時不更新狀態。
   setDropTarget: (dropTarget) => set((state) => (state.dropTarget === dropTarget ? state : { dropTarget })),
   setDropFeedback: (dropFeedback) => set({ dropFeedback }),

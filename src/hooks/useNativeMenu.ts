@@ -36,6 +36,9 @@ export function handleMenuAction(menu: MenuAction): void {
     case "toggle-layout":
       toggleLayout().catch(useCue.getState().reportError)
       return
+    case "command-palette":
+      useCue.getState().openCommandPalette()
+      return
     case "theme":
       selectTheme(menu.themeId)
       return

@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { CommandPalette } from "./components/CommandPalette"
 import { CreateSessionModal } from "./components/CreateSessionModal"
 import { Layout } from "./components/shell/Layout"
 import { PermissionBanner } from "./components/shell/PermissionBanner"
@@ -22,6 +23,7 @@ function App() {
     }
   }, [])
   const createModal = useCue((s) => s.createModal)
+  const commandPaletteOpen = useCue((s) => s.commandPaletteOpen)
 
   return (
     <main className="flex h-full flex-col">
@@ -29,6 +31,7 @@ function App() {
       <PermissionBanner />
       <Layout />
       {createModal && <CreateSessionModal workspaceId={createModal.workspaceId} />}
+      {commandPaletteOpen && <CommandPalette />}
     </main>
   )
 }

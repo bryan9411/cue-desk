@@ -30,7 +30,8 @@ export const AUTOMATION_DENIED = "automation-denied"
 export const AUTOMATION_GRANTED = "automation-granted"
 
 /** 原生選單的動作；內建項目（拷貝、結束等）由系統處理，偏好設定由 Rust 直接開視窗，都不會送來。 */
-export type MenuAction = { action: "toggle-layout" } | { action: "theme"; themeId: string }
+export type MenuAction =
+  { action: "toggle-layout" } | { action: "command-palette" } | { action: "theme"; themeId: string }
 
 /** 訂閱 `sessions-updated`；回傳的函式可在任何時候呼叫以取消（含訂閱尚未完成時）。 */
 export function onSessionsUpdated(handler: (snapshot: Snapshot) => void): () => void {

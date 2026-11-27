@@ -67,4 +67,13 @@ describe("handleMenuAction", () => {
     await flush()
     expect(invokedCommands()).toEqual(["toggle_layout"])
   })
+
+  it("開啟指令面板，已開啟時維持開啟", () => {
+    useCue.setState({ commandPaletteOpen: false })
+    handleMenuAction({ action: "command-palette" })
+    expect(useCue.getState().commandPaletteOpen).toBe(true)
+    handleMenuAction({ action: "command-palette" })
+    expect(useCue.getState().commandPaletteOpen).toBe(true)
+    expect(invokedCommands()).toEqual([])
+  })
 })
