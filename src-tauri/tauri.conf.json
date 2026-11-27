@@ -16,7 +16,8 @@
         "title": "Cue",
         "width": 320,
         "height": 850,
-        "minWidth": 280
+        "minWidth": 280,
+        "backgroundColor": "#F5F1E8"
       }
     ],
     "security": {

@@ -65,10 +65,7 @@ export function Sidebar() {
 
   return (
     <div className="relative flex h-full flex-col bg-sidebar text-primary">
-      <header
-        data-tauri-drag-region
-        className="flex items-center gap-2 px-3 pb-2 pt-3 [border-bottom:var(--header-rule)]"
-      >
+      <header data-tauri-drag-region className="flex items-center gap-2 px-3 pb-2 pt-3 header-rule">
         <CueMark size={18} className="pointer-events-none shrink-0 text-accent" />
         <h1 className="pointer-events-none flex-1 font-heading text-title leading-none [font-weight:var(--heading-weight)]">
           Cue

@@ -47,7 +47,10 @@
   --shadow-panel: var(--shadow-panel);
 }
 
-/* 暫用值：暖紙雜誌 paper，之後由主題引擎接手寫入 */
+/*
+ * 初始值：預設主題暖紙雜誌 paper 的完整變數，數值要與 paper 主題定義相同。
+ * 主題引擎在第一次繪製前以 inline style 覆寫成使用者的主題；取不到主題時畫面仍是完整的 paper。
+ */
 :root {
   --bg-base: #f5f1e8;
   --bg-sidebar: #f5f1e8;
@@ -75,6 +78,7 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --heading-weight: 600;
   --title-size: 20px;
+  --heading-tracking: normal;
 
   --radius-sm: 6px;
   --radius-lg: 12px;
@@ -83,7 +87,13 @@
   --shadow-control: none;
   --shadow-panel: none;
   --texture: none;
-  --header-rule: 3px double var(--border-strong);
+  --header-rule: linear-gradient(var(--border-strong) 0 1px, transparent 1px 2px, var(--border-strong) 2px 3px);
+  --header-rule-height: 3px;
+
+  --ws-name-font: var(--font-heading);
+  --ws-name-size: 15px;
+  --ws-name-weight: var(--heading-weight);
+  --selected-outline: none;
 
   --status-shape: dot;
 
@@ -91,6 +101,19 @@
   --char-fill: var(--accent);
   --char-fill-2: var(--bg-selected);
   --char-paper: var(--bg-surface);
+}
+
+/*
+ * 標題列下方的分隔。--header-rule 是 background-image 值（雙線、五線譜、色條等漸層），不能當 border 用：
+ * 以透明下框線留出 --header-rule-height 的高度，再把背景以 border-box 為原點畫在框線的位置。
+ */
+@utility header-rule {
+  border-bottom: var(--header-rule-height) solid transparent;
+  background-image: var(--header-rule);
+  background-origin: border-box;
+  background-position: bottom;
+  background-size: 100% var(--header-rule-height);
+  background-repeat: no-repeat;
 }
 
 html,

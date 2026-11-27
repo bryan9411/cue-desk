@@ -162,7 +162,7 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 px-4 pb-4 pt-3">
         <h2
           id={titleId}
-          className="pb-2 font-heading text-[17px] leading-6 [border-bottom:var(--header-rule)] [font-weight:var(--heading-weight)]"
+          className="pb-2 font-heading text-[17px] leading-6 header-rule [font-weight:var(--heading-weight)]"
         >
           新增工作階段
         </h2>
