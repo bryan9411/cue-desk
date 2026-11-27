@@ -27,18 +27,27 @@
 
 ## Commits
 
-### 4-5-01 feat: 模糊搜尋與指令註冊表
+### 4-5-01a feat: 模糊搜尋比對與排分
 - **UI**：否
-- **預計檔案**（4）：`src/lib/fuzzy.ts`、`src/lib/__tests__/fuzzy.test.ts`、`src/commands/registry.ts`、`src/commands/__tests__/registry.test.ts`
+- **預計檔案**（2）：`src/lib/fuzzy.ts`、`src/lib/__tests__/fuzzy.test.ts`
 - **實作重點**：
   - `fuzzy.ts`：子序列比對＋分數（連續、字首、單字開頭加分），支援中文（逐字元比對）；回傳命中位置供高亮。
+- **驗證**：Vitest：模糊排序、中文比對。
+
+### 4-5-01b feat: 指令面板的指令註冊表
+- **UI**：否
+- **預計檔案**（7）：`src/commands/registry.ts`、`src/commands/__tests__/registry.test.ts`、`src/store/useCue.ts`、`src/components/CreateSessionModal.tsx`、`src/components/sidebar/SessionNode.tsx`、`src/components/newsroom/DeskCard.tsx`、`src/components/sidebar/BottomBar.tsx`
+- **實作重點**：
+  - store 記錄最近聚焦的工作階段（SessionNode、DeskCard 聚焦成功後寫入），供「工作區＝聚焦其最近使用的工作階段」與「目前工作區」使用。
+  - 建立工作階段 Modal 可預選開啟方式；`modeBlocker` 匯出共用。
+  - 「並排終端」等尚未提供的停用原因與 BottomBar 共用同一句文字。
   - `registry.ts`：`buildCommands(state) -> Command[]`，每個指令 `{ id, group, title, keywords, run(), preview?(), disabledReason? }`：
     - 跳轉聚焦任意工作階段或工作區（工作區＝聚焦其最近使用的工作階段）
     - 新增工作區（資料夾對話框）、建立工作階段（可選版面：新視窗／新分頁／AI 上・Zsh 下／AI 左・Zsh 右，依 capabilities 停用）
     - 並排終端、分頁整理、送往螢幕 2／收回螢幕 1（7-1-05 接上前顯示停用原因）
     - 切換寬／窄版、開啟設定、在 Finder 開啟目前工作區、切換靜音
     - 主題：輸入「主題」或主題名稱即列出所有主題（依風格主題／經典配色／我的主題分組），`preview` 呼叫 `previewTheme`
-- **驗證**：Vitest：模糊排序、中文比對、主題指令分組、停用原因。
+- **驗證**：Vitest：主題指令分組、停用原因、工作區聚焦最近使用的工作階段。
 
 ### 4-5-02 feat: Cmd+P 指令面板
 - **UI**：是
