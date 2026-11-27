@@ -1,7 +1,7 @@
 // Rust 端事件的訂閱與取消。
 import { listen } from "@tauri-apps/api/event"
 import type { BranchChange, CueError, Snapshot } from "../types"
-import { getSnapshot, toCueError } from "./api"
+import { getSnapshot, THEME_CHANGED, toCueError, type ThemePrefs } from "./api"
 import { syncUnlisten } from "./unlisten"
 
 /** 快照有變動時 Rust 送出的事件名稱，內容為完整快照。 */
@@ -20,6 +20,11 @@ export function onSessionsUpdated(handler: (snapshot: Snapshot) => void): () => 
  */
 export function onBranchChanged(handler: (change: BranchChange) => void): () => void {
   return subscribe(GIT_BRANCH_CHANGED, handler)
+}
+
+/** 訂閱 `theme-changed`（任何視窗提交主題後送出，提交的視窗自己也會收到）；取消方式同 `onSessionsUpdated`。 */
+export function onThemeChanged(handler: (prefs: ThemePrefs) => void): () => void {
+  return subscribe(THEME_CHANGED, handler)
 }
 
 /** 訂閱失敗時沒有可做的補救；初始快照仍會載入。 */

@@ -174,17 +174,29 @@ SYS_MONO  = ui-monospace, "SF Mono", Menlo, monospace
 
 ### 4-1-04b feat: 主題引擎的套用、預覽與提交
 - **UI**：否
-- **預計檔案**（7）：`src/themes/registry.ts`、`src/themes/engine.ts`、`src/themes/__tests__/engine.test.ts`、`src/store/useCue.ts`、`src/main.tsx`、`src/index.css`、`src-tauri/tauri.conf.json`
+- **預計檔案**（5）：`src/themes/registry.ts`、`src/themes/engine.ts`、`src/themes/__tests__/engine.test.ts`、`src/store/useCue.ts`、`src/ipc/events.ts`
 - **實作重點**：
   - `registry.ts`：`allThemes()` 依「風格主題／經典配色／我的主題」分組（我的主題在 4-4-02 接上），並提供依 id 查主題（找不到時回到 `paper`）。
   - `engine.ts`：
     - `applyVars(theme)`：以 `document.documentElement.style.setProperty` 寫入所有變數（CSSOM，不受 CSP 限制）；角色色板未指定時套用預設對應。
-    - `previewTheme(id)`：只暫時套用，不寫設定；`cancelPreview()`：還原為目前已套用的主題。
-    - `commitTheme(id)`：套用並呼叫 `set_theme_prefs` 持久化；收到 `theme-changed` 時套用其他視窗提交的主題。
+    - `previewTheme(id)`：只暫時套用，不寫設定；`cancelPreview()`：還原為目前已提交的主題。
+    - `commitTheme(id)`：套用並呼叫 `set_theme_prefs` 持久化。
+    - 收到 `theme-changed` 時套用其他視窗提交的主題；與目前已提交的主題相同時略過（自己提交的回音不會蓋掉之後的預覽）。
     - 同步呼叫 `getCurrentWindow().setTheme(appearance)` 讓紅黃綠燈、捲軸、原生選單跟隨主題明暗。
+    - 啟動用的 `startThemeEngine()`：以 `get_theme_prefs` 取得主題並套用、訂閱 `theme-changed`；取不到時維持預設主題。
   - `useCue.ts`：記錄目前已提交的主題 id。
-  - **不閃白**：`main.tsx` 啟動時先以 `get_theme_prefs` 取得主題並套用後再 render；`index.css` 的 `:root` 保留完整的 `paper` 值作為初始值；`tauri.conf.json` 設定視窗 `backgroundColor`（paper 的 `#F5F1E8`）。
-- **驗證**：Vitest：preview → cancel 還原、preview → commit 持久化呼叫；本機以 DevTools 呼叫切換所有主題，畫面即時改變。
+  - `events.ts`：`onThemeChanged`。
+  - 本 Commit 不接上啟動流程，畫面不變。
+- **驗證**：Vitest：preview → cancel 還原、preview → commit 持久化呼叫、收到 `theme-changed` 套用與略過回音。
+
+### 4-1-04c feat: 啟動時套用主題並改用漸層畫標題列分隔
+- **UI**：否
+- **預計檔案**（5）：`src/main.tsx`、`src/index.css`、`src-tauri/tauri.conf.json`、`src/components/sidebar/Sidebar.tsx`、`src/components/CreateSessionModal.tsx`
+- **實作重點**：
+  - **不閃白**：`main.tsx` 先 `await startThemeEngine()` 再 render；`index.css` 的 `:root` 保留完整的 `paper` 值作為初始值；`tauri.conf.json` 設定視窗 `backgroundColor`（paper 的 `#F5F1E8`）。
+  - `--header-rule` 是 `background-image` 值，不能當 `border-bottom` 用：`index.css` 加共用 utility `header-rule`（透明下框線留出 `--header-rule-height`，背景以 `border-box` 為原點畫在框線位置），兩個元件改用它。
+  - 跟隨系統深淺色屬 4-3-04，本 Commit 只套用 `theme`。
+- **驗證**：`pnpm verify`；本機 `pnpm tauri dev` 以 DevTools 呼叫切換所有主題，畫面即時改變、標題列分隔樣式正確，重啟後維持上次的主題。
 
 ### 4-1-05 test: 禁止硬編碼樣式的自動檢查
 - **UI**：否

@@ -30,6 +30,8 @@ export interface CueState {
   dropTarget: string | null
   /** 最近一次放下的結果；工作階段節點顯示後即清除。 */
   dropFeedback: DropFeedback | null
+  /** 已提交的主題 id（預覽中的主題不算）；主題引擎套用第一個主題前為 `null`。 */
+  themeId: string | null
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
@@ -42,6 +44,8 @@ export interface CueState {
   closeCreateModal: () => void
   setDropTarget: (target: string | null) => void
   setDropFeedback: (feedback: DropFeedback | null) => void
+  /** 只記錄 id；套用到畫面由主題引擎負責。 */
+  setThemeId: (themeId: string) => void
 }
 
 export const useCue = create<CueState>()((set) => ({
@@ -54,6 +58,7 @@ export const useCue = create<CueState>()((set) => ({
   createModal: null,
   dropTarget: null,
   dropFeedback: null,
+  themeId: null,
 
   applySnapshot: (snapshot) => {
     const sessions: Record<string, SessionNode> = {}
@@ -83,6 +88,7 @@ export const useCue = create<CueState>()((set) => ({
   // 拖曳中每次游標移動都會呼叫，落點沒變時不更新狀態。
   setDropTarget: (dropTarget) => set((state) => (state.dropTarget === dropTarget ? state : { dropTarget })),
   setDropFeedback: (dropFeedback) => set({ dropFeedback }),
+  setThemeId: (themeId) => set((state) => (state.themeId === themeId ? state : { themeId })),
 }))
 
 // ---- 衍生資料 ----
