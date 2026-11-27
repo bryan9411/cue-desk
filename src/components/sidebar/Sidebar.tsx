@@ -1,9 +1,7 @@
-import { open } from "@tauri-apps/plugin-dialog"
+import { useAddWorkspace } from "../../hooks/useAddWorkspace"
 import { useDragDrop, WORKSPACE_LIST_TARGET } from "../../hooks/useDragDrop"
-import { usePendingTask } from "../../hooks/usePendingTask"
-import { addWorkspace } from "../../ipc/api"
 import { selectWorkspaceGroups, useCue } from "../../store/useCue"
-import { CueMark, Folder, Plus } from "../icons/Icons"
+import { Folder, Plus } from "../icons/Icons"
 import { DropHint } from "./DropHint"
 import { UnclassifiedSection } from "./UnclassifiedSection"
 import { WorkspaceNode } from "./WorkspaceNode"
@@ -31,29 +29,19 @@ function listClass(dragOver: boolean): string {
   return `${base} rounded-lg outline-1 -outline-offset-4 outline-dashed outline-accent`
 }
 
-/** 側邊欄：頂部標誌與加入工作區、工作區樹、最底部的「未歸類」區；也是拖入資料夾與檔案的落點。 */
+/** 側邊欄：工作區樹、最底部的「未歸類」區；也是拖入資料夾與檔案的落點。 */
 export function Sidebar() {
   const groups = useCue(selectWorkspaceGroups)
   const loaded = useCue((s) => s.backend !== null)
   const lastError = useCue((s) => s.lastError)
   const setLastError = useCue((s) => s.setLastError)
-  const reportError = useCue((s) => s.reportError)
   const overList = useCue((s) => s.dropTarget === WORKSPACE_LIST_TARGET)
   const listFeedback = useCue((s) => (s.dropFeedback?.target === WORKSPACE_LIST_TARGET ? s.dropFeedback : null))
   const setDropFeedback = useCue((s) => s.setDropFeedback)
-  const { pending: picking, run } = usePendingTask()
+  const { picking, addWorkspaceFromDialog } = useAddWorkspace()
   useDragDrop()
 
   const showEmptyState = loaded && groups.length === 0
-
-  async function pickAndAddWorkspace() {
-    const path = await open({ directory: true, multiple: false, title: "選擇工作區資料夾" })
-    if (typeof path === "string") await addWorkspace(path)
-  }
-
-  function handleAddWorkspace() {
-    run(pickAndAddWorkspace, reportError)
-  }
 
   function dismissLastError() {
     setLastError(null)
@@ -64,24 +52,7 @@ export function Sidebar() {
   }
 
   return (
-    <div className="relative flex h-full flex-col bg-sidebar text-primary">
-      <header data-tauri-drag-region className="flex items-center gap-2 px-3 pb-2 pt-3 header-rule">
-        <CueMark size={18} className="pointer-events-none shrink-0 text-accent" />
-        <h1 className="pointer-events-none flex-1 font-heading text-title leading-none [font-weight:var(--heading-weight)]">
-          Cue
-        </h1>
-        <button
-          type="button"
-          onClick={handleAddWorkspace}
-          disabled={picking}
-          aria-label="加入工作區"
-          title="加入工作區"
-          className="rounded-sm p-1 text-muted hover:bg-surface hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
-        >
-          <Plus size={18} />
-        </button>
-      </header>
-
+    <div className="relative flex min-h-0 flex-1 flex-col bg-sidebar text-primary">
       {lastError && <DismissibleAlert text={lastError.message} onDismiss={dismissLastError} />}
       {listFeedback && <DismissibleAlert text={listFeedback.text} onDismiss={dismissListFeedback} />}
 
@@ -92,7 +63,7 @@ export function Sidebar() {
             <p>加入專案資料夾後，在其中開啟的終端機會自動歸到它底下。也可以從 Finder 把資料夾拖到這裡。</p>
             <button
               type="button"
-              onClick={handleAddWorkspace}
+              onClick={addWorkspaceFromDialog}
               disabled={picking}
               className="flex items-center gap-1.5 rounded-sm border border-border-strong px-2.5 py-1 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
             >
