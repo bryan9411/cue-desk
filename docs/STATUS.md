@@ -116,7 +116,7 @@
   - [x] 4-3-04 feat: 跟隨系統深淺色
   - [x] 4-3-05 feat: 背景透明度滑桿
 - [ ] **slice-4-4 .itermcolors 匯入** → `docs/slices/slice-4-4.md`
-  - [ ] 4-4-01 feat: 解析 .itermcolors 並轉換色彩空間
+  - [x] 4-4-01 feat: 解析 .itermcolors 並轉換色彩空間
   - [ ] 4-4-02 feat: 我的主題存取與管理
 - [ ] **slice-4-5 指令面板與首次啟動** → `docs/slices/slice-4-5.md`
   - [ ] 4-5-01 feat: 模糊搜尋與指令註冊表

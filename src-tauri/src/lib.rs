@@ -15,6 +15,7 @@ pub mod registry;
 pub mod shell;
 pub mod state;
 pub mod terminal;
+pub mod theme_import;
 pub mod vibrancy;
 pub mod window_state;
 pub mod windows;
