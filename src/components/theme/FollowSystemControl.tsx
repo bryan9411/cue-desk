@@ -1,13 +1,7 @@
 // 「跟隨系統深淺色」開關，開啟時可分別指定淺色與深色時使用的主題。
 import { useEffect, useId, useState, type ChangeEvent } from "react"
-import {
-  getSystemAppearance,
-  getThemePrefs,
-  setThemePrefs,
-  type SystemAppearance,
-  type ThemePrefs,
-} from "../../ipc/api"
-import { onThemeChanged } from "../../ipc/events"
+import { getSystemAppearance, setThemePrefs, type SystemAppearance, type ThemePrefs } from "../../ipc/api"
+import { useThemePrefs } from "../../hooks/useThemePrefs"
 import { SwitchRow, type RunChange } from "../../prefs/controls"
 import { onSystemAppearanceChanged } from "../../themes/followSystem"
 import { allThemes } from "../../themes/registry"
@@ -89,38 +83,26 @@ interface FollowSystemControlProps {
  * 開關與選單的狀態一律以 `theme-changed` 帶回的偏好為準，其他視窗或選單改動時也會同步。
  */
 export function FollowSystemControl({ run }: FollowSystemControlProps) {
-  const [prefs, setPrefs] = useState<ThemePrefs | null>(null)
+  const prefs = useThemePrefs()
   const [systemAppearance, setSystemAppearance] = useState<SystemAppearance | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    let receivedPrefs = false
-    let receivedAppearance = false
-    function handlePrefs(next: ThemePrefs) {
-      receivedPrefs = true
-      setPrefs(next)
-    }
+    let received = false
     function handleAppearance(next: SystemAppearance) {
-      receivedAppearance = true
+      received = true
       setSystemAppearance(next)
     }
     // 先訂閱再取初始值；等待期間已收到事件時，事件較新，捨棄取回的值。
-    const stopPrefs = onThemeChanged(handlePrefs)
-    const stopAppearance = onSystemAppearanceChanged(handleAppearance)
-    getThemePrefs()
-      .then((initial) => {
-        if (!cancelled && !receivedPrefs) setPrefs(initial)
-      })
-      .catch(() => undefined)
+    const stop = onSystemAppearanceChanged(handleAppearance)
     getSystemAppearance()
       .then((initial) => {
-        if (!cancelled && !receivedAppearance) setSystemAppearance(initial)
+        if (!cancelled && !received) setSystemAppearance(initial)
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
-      stopPrefs()
-      stopAppearance()
+      stop()
     }
   }, [])
 

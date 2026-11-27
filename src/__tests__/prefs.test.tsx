@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }))
 
 import { BottomBar } from "../components/sidebar/BottomBar"
-import type { PrefsOverview, UiPrefs } from "../ipc/api"
+import type { PrefsOverview, ThemePrefs, UiPrefs } from "../ipc/api"
 import { PREFS_TAB } from "../ipc/events"
 import { PrefsApp } from "../prefs/PrefsApp"
 import { useCue } from "../store/useCue"
@@ -123,6 +123,27 @@ function switchFor(title: string): HTMLButtonElement {
   return found
 }
 
+const THEME_PREFS: ThemePrefs = {
+  theme: "paper",
+  followSystem: false,
+  lightTheme: "paper",
+  darkTheme: "roast",
+  firstRunCardShown: true,
+  opacity: 0.9,
+}
+
+function opacitySlider(): HTMLInputElement {
+  const found = container.querySelector<HTMLInputElement>('input[type="range"]')
+  if (!found) throw new Error("找不到不透明度滑桿")
+  return found
+}
+
+/** React 監聽的是 input 事件，而且要經由原生 setter 改值才會被當成使用者輸入。 */
+function dragTo(slider: HTMLInputElement, value: number) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, String(value))
+  slider.dispatchEvent(new Event("input", { bubbles: true }))
+}
+
 describe("偏好設定分頁", () => {
   it("一般：預設開啟方式與視窗置頂", async () => {
     await renderPrefs("general", {
@@ -190,6 +211,33 @@ describe("偏好設定分頁", () => {
     const reveal = [...container.querySelectorAll("button")].find((b) => b.textContent === "在 Finder 中顯示")
     await act(async () => reveal?.click())
     expect(mocks.invoke).toHaveBeenCalledWith("reveal_cue_dir", undefined)
+  })
+
+  it("外觀：拖曳不透明度滑桿寫入設定，保存的值回來後才跟著其他變動更新", async () => {
+    useCue.setState({ themeId: "paper" })
+    await renderPrefs("appearance", { get_theme_prefs: THEME_PREFS, get_system_appearance: "light" })
+    const slider = opacitySlider()
+    expect(slider.disabled).toBe(false)
+    expect(slider.value).toBe("90")
+
+    await act(async () => dragTo(slider, 75))
+    expect(mocks.invoke).toHaveBeenCalledWith("set_opacity", { value: 0.75 })
+    expect(slider.getAttribute("aria-valuetext")).toBe("75%")
+
+    // 自己送出的值回來之前，其他值不會把拖曳中的滑桿拉走。
+    act(() => mocks.listeners.get("theme-changed")?.({ payload: { ...THEME_PREFS, opacity: 0.8 } }))
+    expect(slider.value).toBe("75")
+    act(() => mocks.listeners.get("theme-changed")?.({ payload: { ...THEME_PREFS, opacity: 0.75 } }))
+    act(() => mocks.listeners.get("theme-changed")?.({ payload: { ...THEME_PREFS, opacity: 0.8 } }))
+    expect(slider.value).toBe("80")
+  })
+
+  it("外觀：實色主題停用不透明度滑桿並說明", async () => {
+    useCue.setState({ themeId: "brutal" })
+    await renderPrefs("appearance", { get_theme_prefs: THEME_PREFS, get_system_appearance: "light" })
+    expect(opacitySlider().disabled).toBe(true)
+    expect(opacitySlider().value).toBe("90")
+    expect(container.textContent).toContain("此主題為實色風格，已停用毛玻璃與透明度")
   })
 
   it("變更失敗時顯示錯誤，下一次變更前清除", async () => {
