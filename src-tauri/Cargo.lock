@@ -675,6 +675,7 @@ dependencies = [
 name = "cue"
 version = "0.1.12"
 dependencies = [
+ "block2",
  "libc",
  "notify",
  "objc2",

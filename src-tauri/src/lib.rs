@@ -1,3 +1,4 @@
+pub mod appearance;
 pub mod attribution;
 pub mod commands;
 pub mod config;
@@ -76,6 +77,7 @@ pub fn run() {
             commands::get_automation_denied,
             commands::open_automation_settings,
             commands::open_prefs,
+            appearance::get_system_appearance,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -96,6 +98,7 @@ pub fn run() {
                     eprintln!("[cue] 無法送出 {GIT_BRANCH_CHANGED}：{e}");
                 }
             });
+            appearance::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
             Ok(())
         })

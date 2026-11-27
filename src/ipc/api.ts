@@ -68,6 +68,17 @@ export function setOpacity(value: number): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_opacity", { value })
 }
 
+/** macOS 的深淺色外觀（不是主題的明暗）。 */
+export type SystemAppearance = "light" | "dark"
+
+/** 系統切換深淺色時 Rust 送出的事件名稱，內容為 `SystemAppearance`。 */
+export const SYSTEM_APPEARANCE_CHANGED = "system-appearance-changed"
+
+/** 目前的系統外觀。 */
+export function getSystemAppearance(): Promise<SystemAppearance> {
+  return call<SystemAppearance>("get_system_appearance")
+}
+
 /** 毛玻璃沒有生效的原因：目前是實色主題，或系統無法套用。 */
 export type VibrancyOffReason = "solid_theme" | "unavailable"
 

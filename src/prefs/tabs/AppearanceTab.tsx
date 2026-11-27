@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { ClassicSwatch } from "../../components/theme/ClassicSwatch"
+import { FollowSystemControl } from "../../components/theme/FollowSystemControl"
 import { ThemeThumbnail } from "../../components/theme/ThemeThumbnail"
 import { useThemePreview, type ThemePreview } from "../../components/theme/useThemePreview"
 import { Check } from "../../components/icons/Icons"
@@ -170,6 +171,9 @@ export function AppearanceTab({ run }: AppearanceTabProps) {
 
   return (
     <div onKeyDown={handleKeyDown}>
+      <SettingsGroup title="深淺色">
+        <FollowSystemControl run={run} />
+      </SettingsGroup>
       <ThemeGrid title="風格主題" themes={STYLE_THEMES} variant="thumbnail" currentId={currentId} preview={preview} />
       <ThemeGrid title="經典配色" themes={CLASSIC_THEMES} variant="swatch" currentId={currentId} preview={preview} />
     </div>

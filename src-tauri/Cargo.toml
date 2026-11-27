@@ -26,7 +26,9 @@ libc = "0.2"
 # 以下三者版本與 Tauri 已依賴的相同；MIT／MIT／Zlib OR Apache-2.0 OR MIT
 # 偵測終端機安裝與執行狀態（NSWorkspace、NSRunningApplication）
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSUserDefaults", "block2"] }
+# MIT；與 Tauri 已依賴的版本相同；監聽系統外觀切換通知的回呼區塊
+block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication"] }
 notify = { version = "9.0.0", default-features = false, features = ["macos_fsevent"] }
 # Apache-2.0 OR MIT；與 Tauri 已依賴的版本相同；主視窗毛玻璃（NSVisualEffectView）
