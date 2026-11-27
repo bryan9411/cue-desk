@@ -1,6 +1,18 @@
 import { create } from "zustand"
-import { toCueError, type OpenMode } from "../ipc/api"
+import { toCueError, type Layout, type OpenMode } from "../ipc/api"
 import type { BackendInfo, BranchChange, Capabilities, CueError, SessionNode, Snapshot, Workspace } from "../types"
+
+/**
+ * 視窗內容寬度達到這個值就是寬版。必須與後端判斷型態的寬度相同，
+ * 否則保存位置大小時歸到的型態會和畫面上的不一致。
+ */
+export const WIDE_LAYOUT_QUERY = "(min-width: 640px)"
+
+/** 依目前視窗寬度判斷型態；沒有 `matchMedia` 的環境（測試）視為窄版。 */
+export function currentLayout(): Layout {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "narrow"
+  return window.matchMedia(WIDE_LAYOUT_QUERY).matches ? "wide" : "narrow"
+}
 
 /** 放下檔案後的結果，顯示在對應的落點。 */
 export interface DropFeedback {
@@ -32,6 +44,8 @@ export interface CueState {
   dropFeedback: DropFeedback | null
   /** 已提交的主題 id（預覽中的主題不算）；主題引擎套用第一個主題前為 `null`。 */
   themeId: string | null
+  /** 目前的視窗型態，跟隨視窗寬度；切換只改變畫面配置，其他狀態完全保留。 */
+  layout: Layout
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
@@ -46,6 +60,7 @@ export interface CueState {
   setDropFeedback: (feedback: DropFeedback | null) => void
   /** 只記錄 id；套用到畫面由主題引擎負責。 */
   setThemeId: (themeId: string) => void
+  setLayout: (layout: Layout) => void
 }
 
 export const useCue = create<CueState>()((set) => ({
@@ -59,6 +74,7 @@ export const useCue = create<CueState>()((set) => ({
   dropTarget: null,
   dropFeedback: null,
   themeId: null,
+  layout: currentLayout(),
 
   applySnapshot: (snapshot) => {
     const sessions: Record<string, SessionNode> = {}
@@ -89,6 +105,7 @@ export const useCue = create<CueState>()((set) => ({
   setDropTarget: (dropTarget) => set((state) => (state.dropTarget === dropTarget ? state : { dropTarget })),
   setDropFeedback: (dropFeedback) => set({ dropFeedback }),
   setThemeId: (themeId) => set((state) => (state.themeId === themeId ? state : { themeId })),
+  setLayout: (layout) => set((state) => (state.layout === layout ? state : { layout })),
 }))
 
 // ---- 衍生資料 ----

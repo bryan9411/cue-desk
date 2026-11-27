@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { CreateSessionModal } from "./components/CreateSessionModal"
+import { Layout } from "./components/shell/Layout"
 import { TitleBar } from "./components/shell/TitleBar"
-import { Sidebar } from "./components/sidebar/Sidebar"
 import { onBranchChanged, subscribeSnapshots } from "./ipc/events"
 import { useCue } from "./store/useCue"
 
@@ -20,7 +20,7 @@ function App() {
   return (
     <main className="flex h-full flex-col">
       <TitleBar />
-      <Sidebar />
+      <Layout />
       {createModal && <CreateSessionModal workspaceId={createModal.workspaceId} />}
     </main>
   )

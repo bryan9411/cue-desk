@@ -61,6 +61,14 @@ export function setThemePrefs(patch: ThemePrefsPatch): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_theme_prefs", { patch })
 }
 
+/** 主視窗型態：窄版只有側邊欄，寬版多一個編輯室舞台。 */
+export type Layout = "narrow" | "wide"
+
+/** 切到另一個型態，套用它保存的位置大小（沒有時用預設尺寸），回傳切換後的型態。 */
+export function toggleLayout(): Promise<Layout> {
+  return call<Layout>("toggle_layout")
+}
+
 /** 加入工作區，回傳工作區 id（已存在時回傳既有的 id）。 */
 export function addWorkspace(path: string): Promise<string> {
   return call<string>("add_workspace", { path })

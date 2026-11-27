@@ -1,5 +1,16 @@
 import { useAddWorkspace } from "../../hooks/useAddWorkspace"
-import { CueMark, Plus } from "../icons/Icons"
+import { toggleLayout } from "../../ipc/api"
+import { useCue } from "../../store/useCue"
+import { Collapse, CueMark, Expand, Plus } from "../icons/Icons"
+
+const ICON_BUTTON_CLASS =
+  "rounded-sm p-1 text-muted hover:bg-surface hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
+
+/** 型態切換鈕：窄版時往外推開到寬版，寬版時收回窄版。 */
+const LAYOUT_TOGGLE = {
+  narrow: { Icon: Expand, label: "切換到寬版編輯室" },
+  wide: { Icon: Collapse, label: "切換到窄版側邊欄" },
+} as const
 
 /**
  * Overlay 標題列：左側留給紅黃綠燈，整列可拖曳視窗。
@@ -9,6 +20,14 @@ import { CueMark, Plus } from "../icons/Icons"
  */
 export function TitleBar() {
   const { picking, addWorkspaceFromDialog } = useAddWorkspace()
+  const layout = useCue((s) => s.layout)
+  const reportError = useCue((s) => s.reportError)
+  const { Icon: LayoutIcon, label: layoutLabel } = LAYOUT_TOGGLE[layout]
+
+  // 畫面配置跟著視窗寬度變，這裡只需要請後端改視窗大小。
+  function handleToggleLayout() {
+    toggleLayout().catch(reportError)
+  }
 
   return (
     <div className="shrink-0 bg-sidebar [background-image:var(--texture)]">
@@ -23,9 +42,18 @@ export function TitleBar() {
           disabled={picking}
           aria-label="加入工作區"
           title="加入工作區"
-          className="rounded-sm p-1 text-muted hover:bg-surface hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
+          className={ICON_BUTTON_CLASS}
         >
           <Plus size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleLayout}
+          aria-label={layoutLabel}
+          title={layoutLabel}
+          className={ICON_BUTTON_CLASS}
+        >
+          <LayoutIcon size={18} />
         </button>
       </header>
     </div>

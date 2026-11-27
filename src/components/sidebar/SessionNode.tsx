@@ -31,7 +31,8 @@ const ROW_CLASS = "group grid w-full grid-cols-[10px_1fr] items-center gap-x-2.5
 
 const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 
-function kindLabel(kind: SessionKind): string {
+/** 類型標籤文字：固定類型顯示 `claude`／`gemini`／`zsh`，其他程式顯示程式名稱。 */
+export function kindLabel(kind: SessionKind): string {
   return kind.type === "other" ? kind.name : kind.type
 }
 
