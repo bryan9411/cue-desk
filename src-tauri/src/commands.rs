@@ -21,6 +21,7 @@ use crate::state::{lock, workspace_roots, AppState, Snapshot};
 use crate::terminal::{
     Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
 };
+use crate::vibrancy::{Vibrancy, VibrancyStatus};
 use crate::window_state::{self, Layout};
 
 /// 主題偏好有變動時送出的事件名稱，內容為完整的 [`ThemePrefs`]，讓每個視窗都跟著切換。
@@ -42,10 +43,33 @@ pub fn get_theme_prefs(state: State<'_, AppState>) -> ThemePrefs {
 /// 有變動才寫檔並送出 [`THEME_CHANGED`]；提交的視窗自己也會收到，套用同一主題不會有副作用。
 #[tauri::command]
 pub fn set_theme_prefs(app: AppHandle, patch: ThemePrefsPatch) -> Result<ThemePrefs, CueError> {
+    commit_theme_prefs(&app, |config| config.update_theme_prefs(patch))
+}
+
+/// 設定外殼背景的不透明度（超出範圍時夾回）並持久化，回傳更新後的完整主題偏好。
+/// 有變動時同樣送出 [`THEME_CHANGED`]，讓其他視窗調整後主視窗跟著更新。
+#[tauri::command]
+pub fn set_opacity(app: AppHandle, value: f64) -> Result<ThemePrefs, CueError> {
+    commit_theme_prefs(&app, |config| Ok(config.set_opacity(value)))
+}
+
+/// 開啟或清除主視窗的毛玻璃，回傳是否生效與停用原因。前端依主題的 `vibrancy` 呼叫。
+/// 同步指令在主執行緒執行，可以直接操作視窗。
+#[tauri::command]
+pub fn set_vibrancy(app: AppHandle, enabled: bool) -> Result<VibrancyStatus, CueError> {
+    let window = app.get_webview_window(window_state::MAIN_WINDOW).ok_or(CueError::ObjectNotFound)?;
+    Ok(app.state::<Vibrancy>().set(&window, enabled))
+}
+
+/// 修改主題偏好；`update` 回傳有變動時寫檔並送出 [`THEME_CHANGED`]，回傳更新後的完整偏好。
+fn commit_theme_prefs(
+    app: &AppHandle,
+    update: impl FnOnce(&mut CueConfig) -> Result<bool, CueError>,
+) -> Result<ThemePrefs, CueError> {
     let state = app.state::<AppState>();
     let (prefs, changed) = {
         let mut config = lock(&state.config);
-        let changed = config.update_theme_prefs(patch)?;
+        let changed = update(&mut config)?;
         if changed {
             state.save_config(&config);
         }

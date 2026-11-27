@@ -36,6 +36,11 @@ const PREF_FOLLOW_SYSTEM: &str = "followSystem";
 const PREF_LIGHT_THEME: &str = "lightTheme";
 const PREF_DARK_THEME: &str = "darkTheme";
 const PREF_FIRST_RUN_CARD_SHOWN: &str = "firstRunCardShown";
+const PREF_OPACITY: &str = "opacity";
+
+/// 背景不透明度的範圍。設下限是因為再透明下去，文字會和桌面內容混在一起難以閱讀。
+pub const OPACITY_MIN: f64 = 0.7;
+pub const OPACITY_MAX: f64 = 1.0;
 
 /// `preferences` 中主視窗置頂與音效開關的鍵。
 const PREF_ALWAYS_ON_TOP: &str = "alwaysOnTop";
@@ -53,7 +58,7 @@ const CONFIG_FILE_NAME: &str = "config.json";
 /// 主題偏好。`followSystem` 開啟時依系統明暗改用 `lightTheme`／`darkTheme`，否則用 `theme`。
 ///
 /// Rust 端不認得主題清單，只保證 id 格式安全；前端找不到對應主題時自行回到預設主題。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemePrefs {
     pub theme: String,
@@ -62,6 +67,8 @@ pub struct ThemePrefs {
     pub dark_theme: String,
     /// 首次啟動的主題介紹卡是否已顯示過。
     pub first_run_card_shown: bool,
+    /// 外殼背景的不透明度，介於 [`OPACITY_MIN`] 與 [`OPACITY_MAX`]。實色主題一律不透明，但不改寫這個值。
+    pub opacity: f64,
 }
 
 impl Default for ThemePrefs {
@@ -72,6 +79,7 @@ impl Default for ThemePrefs {
             light_theme: "paper".into(),
             dark_theme: "roast".into(),
             first_run_card_shown: false,
+            opacity: OPACITY_MAX,
         }
     }
 }
@@ -190,6 +198,7 @@ impl CueConfig {
             light_theme: theme_id(PREF_LIGHT_THEME, defaults.light_theme),
             dark_theme: theme_id(PREF_DARK_THEME, defaults.dark_theme),
             first_run_card_shown: flag(PREF_FIRST_RUN_CARD_SHOWN, defaults.first_run_card_shown),
+            opacity: self.preferences.get(PREF_OPACITY).and_then(Value::as_f64).map_or(defaults.opacity, clamp_opacity),
         }
     }
 
@@ -214,6 +223,11 @@ impl CueConfig {
             }
         }
         Ok(changed)
+    }
+
+    /// 設定背景不透明度，超出範圍時夾回。回傳是否有變動（沒變動就不必寫檔）。
+    pub fn set_opacity(&mut self, value: f64) -> bool {
+        self.set_preference(PREF_OPACITY, Value::from(clamp_opacity(value)))
     }
 
     /// 目前的置頂與音效開關。手動編輯成非布林值的欄位個別回到預設值。
@@ -278,6 +292,15 @@ impl CueConfig {
         let before = self.workspaces.len();
         self.workspaces.retain(|w| w.id != workspace_id);
         self.workspaces.len() != before
+    }
+}
+
+/// 把不透明度夾在允許範圍內；不是有限數值時視為完全不透明。
+pub fn clamp_opacity(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(OPACITY_MIN, OPACITY_MAX)
+    } else {
+        OPACITY_MAX
     }
 }
 
@@ -850,6 +873,34 @@ mod tests {
         assert!(c.preferences.is_empty(), "不合法時不寫入任何欄位");
         assert!(is_valid_theme_id(&"a".repeat(THEME_ID_MAX_CHARS)));
         assert!(is_valid_theme_id("one-dark_2"));
+    }
+
+    #[test]
+    fn opacity_is_clamped_and_persisted() {
+        let mut c = CueConfig::default();
+        assert_eq!(c.theme_prefs().opacity, 1.0, "預設完全不透明");
+
+        assert!(c.set_opacity(0.85));
+        assert!(!c.set_opacity(0.85), "相同值不算變動");
+        assert_eq!(c.theme_prefs().opacity, 0.85);
+        assert_eq!(c.preferences["opacity"], json!(0.85));
+
+        assert!(c.set_opacity(0.2));
+        assert_eq!(c.preferences["opacity"], json!(OPACITY_MIN), "低於下限時夾回");
+        assert!(c.set_opacity(1.5));
+        assert_eq!(c.theme_prefs().opacity, OPACITY_MAX);
+        assert!(!c.set_opacity(f64::NAN), "非有限數值視為完全不透明");
+    }
+
+    #[test]
+    fn opacity_falls_back_when_malformed() {
+        let mut c = CueConfig::default();
+        c.preferences.insert("opacity".into(), json!("half"));
+        assert_eq!(c.theme_prefs().opacity, 1.0, "型別不符回到預設");
+        c.preferences.insert("opacity".into(), json!(0.1));
+        assert_eq!(c.theme_prefs().opacity, OPACITY_MIN, "手動改成過低的值時夾回");
+        c.preferences.insert("opacity".into(), json!(3));
+        assert_eq!(c.theme_prefs().opacity, OPACITY_MAX);
     }
 
     #[test]

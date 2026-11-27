@@ -14,12 +14,14 @@ pub mod registry;
 pub mod shell;
 pub mod state;
 pub mod terminal;
+pub mod vibrancy;
 pub mod window_state;
 
 use tauri::{Emitter, Manager, RunEvent};
 
 use crate::git::GIT_BRANCH_CHANGED;
 use crate::state::{lock, AppState};
+use crate::vibrancy::Vibrancy;
 use crate::window_state::{WindowTracker, MAIN_WINDOW};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,6 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::load())
         .manage(WindowTracker::default())
+        .manage(Vibrancy::default())
         .on_window_event(WindowTracker::handle_event)
         // 前端啟動後會帶著主題清單重建一次；在那之前主題子選單只有「外觀設定…」，其他選單已可使用。
         .menu(|app| menu::build(app, &[], None))
@@ -51,6 +54,8 @@ pub fn run() {
             commands::dispatch_files,
             commands::get_theme_prefs,
             commands::set_theme_prefs,
+            commands::set_opacity,
+            commands::set_vibrancy,
             commands::toggle_layout,
             commands::get_ui_prefs,
             commands::set_always_on_top,

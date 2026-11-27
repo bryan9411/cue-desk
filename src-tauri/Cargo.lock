@@ -688,6 +688,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "tokio",
+ "window-vibrancy",
 ]
 
 [[package]]

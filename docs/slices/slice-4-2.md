@@ -83,15 +83,26 @@
   - 「偏好設定…」「外觀設定…」在 4-3-01 接上開啟偏好設定視窗（本 Commit 先 emit 事件）。
 - **驗證**：本機：選單切換主題、勾選正確；在輸入框測試複製貼上與 Undo；`Cmd + Q` 後 iTerm2 工作階段仍在。
 
-### 4-2-06 feat: 毛玻璃與背景透明度
+### 4-2-06a feat: 毛玻璃視窗效果與背景透明度設定
 - **UI**：否
-- **預計檔案**（5）：`src-tauri/src/vibrancy.rs`、`src-tauri/Cargo.toml`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`、`src/themes/engine.ts`
+- **預計檔案**（5）：`src-tauri/src/vibrancy.rs`、`src-tauri/Cargo.toml`、`src-tauri/src/config.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`
 - **實作重點**：
-  - `window-vibrancy`：`apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, …)`，需 `macOSPrivateApi: true` 與透明視窗（4-2-01 已設）。
-  - 背景透明度：`preferences.opacity`（0.7～1.0，**最低不透明度下限 0.7**，預設 1.0）；engine 以 `color-mix(in srgb, var(--bg-base) <opacity>%, transparent)` 產生實際背景變數 `--bg-base-effective`、`--bg-sidebar-effective`，外殼背景使用它們。
-  - 主題 `vibrancy: false`（`brutal`、`bauhaus`）時：清除毛玻璃、強制不透明（1.0），`set_vibrancy` 回傳停用原因（滑桿旁說明於 4-3-05 顯示）。
-  - `set_opacity(value)` command 夾在範圍內並持久化。
-- **驗證**：本機調整透明度看到桌面模糊；切到 `brutal` 立即變實色。
+  - `window-vibrancy`（Apache-2.0 OR MIT，已在 `Cargo.lock`）：`apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, …)`，需 `macOSPrivateApi: true` 與透明視窗（4-2-01 已設）。重複套用會疊加多層效果視圖，因此記錄目前是否已套用。
+  - `set_vibrancy(enabled)` command：只作用於主視窗；`enabled: false`（主題 `vibrancy: false`，`brutal`、`bauhaus`）時清除毛玻璃。回傳 `{ active, reason }`，`reason` 為停用原因代碼（`solid_theme`／`unavailable`），滑桿旁說明於 4-3-05 顯示。
+  - 背景透明度放在 `ThemePrefs.opacity`，持久化於 `preferences.opacity`（0.7～1.0，**最低不透明度下限 0.7**，預設 1.0）；手動改壞的值回到預設，超出範圍時夾回。
+  - `set_opacity(value)` command 夾在範圍內並持久化，有變動時送出 `theme-changed`（偏好設定視窗調整後主視窗跟著更新）。
+  - 夾值與讀值加單元測試。
+- **驗證**：`pnpm verify`（實際畫面於 4-2-06b 驗證）。
+
+### 4-2-06b feat: 依主題套用毛玻璃與半透明外殼背景
+- **UI**：否
+- **預計檔案**（7）：`src/ipc/api.ts`、`src/themes/engine.ts`、`src/themes/__tests__/engine.test.ts`、`src/index.css`、`src/components/shell/TitleBar.tsx`、`src/components/sidebar/Sidebar.tsx`、`src/components/newsroom/Stage.tsx`
+- **實作重點**：
+  - 主題套用（含預覽）時呼叫 `setVibrancy(theme.vibrancy)`。
+  - engine 以 `color-mix(in srgb, var(--bg-base) <opacity>%, transparent)` 產生 `--bg-base-effective`、`--bg-sidebar-effective`；主題 `vibrancy: false` 時強制 100%，但不改寫保存的透明度。收到 `theme-changed` 時跟著更新透明度。
+  - `index.css` 新增對應的 Tailwind 色彩；`body`、標題列、側邊欄、舞台改用 effective 背景，Modal、選單、輸入框維持不透明的 `bg-base`。
+  - engine 測試：透明度換算、實色主題強制不透明。
+- **驗證**：本機調整透明度（暫以設定檔修改）看到桌面模糊；切到 `brutal` 立即變實色。
 
 ### 4-2-07 feat: 自動化權限被拒橫幅
 - **UI**：是
