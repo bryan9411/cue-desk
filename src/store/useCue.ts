@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { toCueError, type CustomTheme, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
+import { focusSession, toCueError, type CustomTheme, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
 import type { BackendInfo, BranchChange, Capabilities, CueError, SessionNode, Snapshot, Workspace } from "../types"
 
 /**
@@ -13,6 +13,9 @@ export function currentLayout(): Layout {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "narrow"
   return window.matchMedia(WIDE_LAYOUT_QUERY).matches ? "wide" : "narrow"
 }
+
+/** 最近聚焦紀錄最多保留的筆數；已不存在的節點不會主動清除，靠這個上限淘汰。 */
+const RECENT_FOCUS_LIMIT = 100
 
 /** 放下檔案後的結果，顯示在對應的落點。 */
 export interface DropFeedback {
@@ -36,8 +39,8 @@ export interface CueState {
   preferredOpenMode: OpenMode | null
   /** 最近一次全域錯誤（例如無法取得快照）；個別節點的操作錯誤由元件自行顯示。 */
   lastError: CueError | null
-  /** 建立工作階段 Modal 要預選的工作區；`null` 為未開啟。 */
-  createModal: { workspaceId: string } | null
+  /** 建立工作階段 Modal 要預選的工作區與開啟方式（省略時用預設開啟方式）；`null` 為未開啟。 */
+  createModal: { workspaceId: string; mode?: OpenMode } | null
   /** 拖曳中游標所在的落點；沒有拖曳或不在落點上時為 `null`。 */
   dropTarget: string | null
   /** 最近一次放下的結果；工作階段節點顯示後即清除。 */
@@ -50,6 +53,8 @@ export interface CueState {
   layout: Layout
   /** 置頂與音效開關；尚未從後端取得前為 `null`。 */
   uiPrefs: UiPrefs | null
+  /** 透過 Cue 聚焦過的工作階段 id，最近的在前。在終端機裡直接切換的不會記錄。 */
+  recentSessionIds: string[]
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
@@ -58,7 +63,7 @@ export interface CueState {
   setLastError: (error: CueError | null) => void
   /** 把任何 rejection 轉成 `CueError` 後設為全域錯誤；當作 `.catch()` 的處理函式使用。 */
   reportError: (error: unknown) => void
-  openCreateModal: (workspaceId: string) => void
+  openCreateModal: (workspaceId: string, mode?: OpenMode) => void
   closeCreateModal: () => void
   setDropTarget: (target: string | null) => void
   setDropFeedback: (feedback: DropFeedback | null) => void
@@ -69,6 +74,8 @@ export interface CueState {
   setLayout: (layout: Layout) => void
   /** 以後端回傳的開關取代目前值。 */
   setUiPrefs: (uiPrefs: UiPrefs) => void
+  /** 把工作階段移到最近聚焦紀錄的最前面。 */
+  noteSessionFocused: (id: string) => void
 }
 
 export const useCue = create<CueState>()((set) => ({
@@ -85,6 +92,7 @@ export const useCue = create<CueState>()((set) => ({
   customThemes: [],
   layout: currentLayout(),
   uiPrefs: null,
+  recentSessionIds: [],
 
   applySnapshot: (snapshot) => {
     const sessions: Record<string, SessionNode> = {}
@@ -109,7 +117,7 @@ export const useCue = create<CueState>()((set) => ({
     }),
   setLastError: (lastError) => set({ lastError }),
   reportError: (error) => set({ lastError: toCueError(error) }),
-  openCreateModal: (workspaceId) => set({ createModal: { workspaceId } }),
+  openCreateModal: (workspaceId, mode) => set({ createModal: { workspaceId, mode } }),
   closeCreateModal: () => set({ createModal: null }),
   // 拖曳中每次游標移動都會呼叫，落點沒變時不更新狀態。
   setDropTarget: (dropTarget) => set((state) => (state.dropTarget === dropTarget ? state : { dropTarget })),
@@ -118,7 +126,19 @@ export const useCue = create<CueState>()((set) => ({
   setCustomThemes: (customThemes) => set({ customThemes }),
   setLayout: (layout) => set((state) => (state.layout === layout ? state : { layout })),
   setUiPrefs: (uiPrefs) => set({ uiPrefs }),
+  noteSessionFocused: (id) =>
+    set((state) => {
+      if (state.recentSessionIds[0] === id) return state
+      const rest = state.recentSessionIds.filter((recent) => recent !== id)
+      return { recentSessionIds: [id, ...rest].slice(0, RECENT_FOCUS_LIMIT) }
+    }),
 }))
+
+/** 聚焦工作階段，成功後記入最近聚焦紀錄；失敗時照原樣 reject。 */
+export async function focusAndRemember(id: string): Promise<void> {
+  await focusSession(id)
+  useCue.getState().noteSessionFocused(id)
+}
 
 // ---- 衍生資料 ----
 

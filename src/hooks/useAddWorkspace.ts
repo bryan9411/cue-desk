@@ -3,7 +3,8 @@ import { addWorkspace } from "../ipc/api"
 import { useCue } from "../store/useCue"
 import { usePendingTask } from "./usePendingTask"
 
-async function pickAndAddWorkspace() {
+/** 開啟資料夾選擇對話框，選了資料夾就加入工作區；取消時不做任何事。 */
+export async function pickAndAddWorkspace() {
   const path = await open({ directory: true, multiple: false, title: "選擇工作區資料夾" })
   if (typeof path === "string") await addWorkspace(path)
 }

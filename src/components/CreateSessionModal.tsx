@@ -36,7 +36,7 @@ const GUARD_TEXT =
   "這個資料夾已有 AI 正在工作。同一資料夾只有單一分支，多個 AI 同時修改檔案可能互相覆蓋，建議先分工（例如各自負責不同檔案）。"
 
 /** 不能用這個開啟方式的原因；可以用時為 `null`。 */
-function modeBlocker(mode: OpenMode, kind: CreatableKind, caps: Capabilities): string | null {
+export function modeBlocker(mode: OpenMode, kind: CreatableKind, caps: Capabilities): string | null {
   if (mode === "newWindow") return null
   if (!caps.newTab && !caps.split) return TERMINAL_APP_NOTE
   if (mode === "newTab") return caps.newTab ? null : TERMINAL_APP_NOTE
@@ -95,6 +95,11 @@ const fieldLabelClass = "mb-1.5 block text-[12px] leading-4 text-muted"
 const fieldClass =
   "w-full rounded-sm border border-border-strong bg-base px-2 py-1 text-[13px] leading-5 text-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
 
+function initialMode(): OpenMode {
+  const { createModal, preferredOpenMode } = useCue.getState()
+  return createModal?.mode ?? preferredOpenMode ?? "newWindow"
+}
+
 export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { workspaceId: string }) {
   const workspaces = useCue((s) => s.workspaces)
   const sessions = useCue((s) => s.sessions)
@@ -105,7 +110,8 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
   const [kind, setKind] = useState<CreatableKind>("claude")
   const [label, setLabel] = useState("")
   // 使用者選的方式；目前類型或後端不能用時改以新視窗開啟，換回可用的類型後恢復原本的選擇。
-  const [mode, setMode] = useState<OpenMode>(() => useCue.getState().preferredOpenMode ?? "newWindow")
+  // 開啟時指定的方式（例如從指令面板選了某個版面）優先於預設開啟方式。
+  const [mode, setMode] = useState<OpenMode>(initialMode)
   const { pending, run } = usePendingTask()
   const [error, setError] = useState<string | null>(null)
 

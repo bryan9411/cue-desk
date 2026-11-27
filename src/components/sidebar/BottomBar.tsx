@@ -3,7 +3,8 @@ import { useCue } from "../../store/useCue"
 import type { BackendInfo } from "../../types"
 import { Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
 
-const ARRANGE_UNAVAILABLE = "將於雙螢幕功能完成後提供"
+/** 整理終端機視窗的動作尚未提供時的說明，指令面板的同一組指令也顯示這句。 */
+export const ARRANGE_UNAVAILABLE = "將於雙螢幕功能完成後提供"
 
 const BACKEND_NAME = { iterm2: "iTerm2", terminal: "終端機" } as const
 

@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
-import {
-  closeSession,
-  focusSession,
-  removeNode,
-  renameSession,
-  reopenSession,
-  splitZsh,
-  type SplitDirection,
-} from "../../ipc/api"
-import { selectCapabilities, useCue } from "../../store/useCue"
+import { closeSession, removeNode, renameSession, reopenSession, splitZsh, type SplitDirection } from "../../ipc/api"
+import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionKind, SessionNode as Node } from "../../types"
 import { ContextMenu, useContextMenu, type MenuEntry } from "../ContextMenu"
 import { StatusLight } from "../StatusLight"
@@ -117,7 +109,7 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
   }
 
   function focus() {
-    runWithoutNotice(() => focusSession(node.id))
+    runWithoutNotice(() => focusAndRemember(node.id))
   }
 
   function reopen() {

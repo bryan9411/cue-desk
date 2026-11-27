@@ -36,11 +36,12 @@
 
 ### 4-5-01b feat: 指令面板的指令註冊表
 - **UI**：否
-- **預計檔案**（7）：`src/commands/registry.ts`、`src/commands/__tests__/registry.test.ts`、`src/store/useCue.ts`、`src/components/CreateSessionModal.tsx`、`src/components/sidebar/SessionNode.tsx`、`src/components/newsroom/DeskCard.tsx`、`src/components/sidebar/BottomBar.tsx`
+- **預計檔案**（8）：`src/commands/registry.ts`、`src/commands/__tests__/registry.test.ts`、`src/store/useCue.ts`、`src/components/CreateSessionModal.tsx`、`src/components/sidebar/SessionNode.tsx`、`src/components/newsroom/DeskCard.tsx`、`src/components/sidebar/BottomBar.tsx`、`src/hooks/useAddWorkspace.ts`
 - **實作重點**：
   - store 記錄最近聚焦的工作階段（SessionNode、DeskCard 聚焦成功後寫入），供「工作區＝聚焦其最近使用的工作階段」與「目前工作區」使用。
   - 建立工作階段 Modal 可預選開啟方式；`modeBlocker` 匯出共用。
   - 「並排終端」等尚未提供的停用原因與 BottomBar 共用同一句文字。
+  - 「新增工作區」與側邊欄共用 `useAddWorkspace.ts` 的資料夾對話框流程。
   - `registry.ts`：`buildCommands(state) -> Command[]`，每個指令 `{ id, group, title, keywords, run(), preview?(), disabledReason? }`：
     - 跳轉聚焦任意工作階段或工作區（工作區＝聚焦其最近使用的工作階段）
     - 新增工作區（資料夾對話框）、建立工作階段（可選版面：新視窗／新分頁／AI 上・Zsh 下／AI 左・Zsh 右，依 capabilities 停用）

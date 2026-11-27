@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
-import { focusSession, reopenSession } from "../../ipc/api"
-import { selectCapabilities, useCue } from "../../store/useCue"
+import { reopenSession } from "../../ipc/api"
+import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionNode } from "../../types"
 import { kindLabel } from "../sidebar/SessionNode"
 import { DropHint } from "../sidebar/DropHint"
@@ -60,7 +60,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
     run(async () => {
       setMessage(null)
       if (exited) await reopenSession(node.id)
-      else await focusSession(node.id)
+      else await focusAndRemember(node.id)
     }, showError)
   }
 
