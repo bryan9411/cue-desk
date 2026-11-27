@@ -13,11 +13,13 @@ pub mod registry;
 pub mod shell;
 pub mod state;
 pub mod terminal;
+pub mod window_state;
 
 use tauri::{Emitter, Manager, RunEvent};
 
 use crate::git::GIT_BRANCH_CHANGED;
 use crate::state::{lock, AppState};
+use crate::window_state::{WindowTracker, MAIN_WINDOW};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -25,6 +27,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::load())
+        .manage(WindowTracker::default())
+        .on_window_event(WindowTracker::handle_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
             commands::focus_session,
@@ -43,9 +47,14 @@ pub fn run() {
             commands::dispatch_files,
             commands::get_theme_prefs,
             commands::set_theme_prefs,
+            commands::toggle_layout,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let saved = lock(&state.config).window.clone();
+                window_state::restore(&window, &saved);
+            }
             state.sync_git(&lock(&state.config));
             let handle = app.handle().clone();
             state.git.start(move |change| {
@@ -60,8 +69,9 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(|handle, event| {
-        // 結束前寫完尚未寫入的設定。不關閉任何終端機工作階段。
+        // 結束前補存視窗位置（debounce 可能還沒到），再寫完尚未寫入的設定。不關閉任何終端機工作階段。
         if let RunEvent::Exit = event {
+            window_state::save_now(handle);
             handle.state::<AppState>().flush_config();
         }
     });

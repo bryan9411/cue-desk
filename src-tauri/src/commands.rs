@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::config::{self, CueConfig, ThemePrefs, ThemePrefsPatch, Workspace};
 use crate::discovery;
@@ -20,6 +20,7 @@ use crate::state::{lock, workspace_roots, AppState, Snapshot};
 use crate::terminal::{
     Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
 };
+use crate::window_state::{self, Layout};
 
 /// 主題偏好有變動時送出的事件名稱，內容為完整的 [`ThemePrefs`]，讓每個視窗都跟著切換。
 pub const THEME_CHANGED: &str = "theme-changed";
@@ -55,6 +56,13 @@ pub fn set_theme_prefs(app: AppHandle, patch: ThemePrefsPatch) -> Result<ThemePr
         }
     }
     Ok(prefs)
+}
+
+/// 在窄版與寬版之間切換，套用目標型態保存的位置大小（沒有保存值時用預設尺寸），回傳切換後的型態。
+/// 同步指令在主執行緒執行，可以直接操作視窗。
+#[tauri::command]
+pub fn toggle_layout(window: WebviewWindow) -> Result<Layout, CueError> {
+    window_state::toggle(&window)
 }
 
 /// 聚焦工作階段。已結束的節點回傳 `SessionExited`。

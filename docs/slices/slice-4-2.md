@@ -42,16 +42,26 @@
   - 以 SVG 繪製，`fill`／`stroke` 用 `var(--status-*)`；加 `aria-label`（「執行中」「等你拍板」「完成」「閒置」「已關閉」）。
 - **驗證**：切到 `bauhaus` 看到幾何形狀，其他主題為圓點。
 
-### 4-2-03 feat: 窄版與寬版雙型態與視窗狀態持久化
-- **UI**：是
-- **預計檔案**（7）：`src/components/shell/Layout.tsx`、`src/components/newsroom/Stage.tsx`、`src/components/newsroom/DeskCard.tsx`、`src-tauri/src/window_state.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`、`src/store/useCue.ts`
+### 4-2-03a feat: 依寬度判斷視窗型態並分別保存位置大小
+- **UI**：否
+- **預計檔案**（3）：`src-tauri/src/window_state.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`
 - **實作重點**：
-  - **窄版側邊停靠**（預設約 `320 × 850`）：只有側邊欄。**寬版「雜誌編輯室」**（約 `860 × 620`）：左側工作區目錄欄＋右側舞台。
-  - 一鍵切換（標題列按鈕與 `toggle_layout` command）；使用者拖拉寬度時響應式切換（寬度 ≥ 640 CSS px 為寬版）。
-  - `window_state.rs`：監聽 `Moved`／`Resized`（debounce 500ms），依目前型態分別保存位置與大小到 `config.window.narrow`／`config.window.wide`；啟動時還原，若保存位置已不在任何螢幕內則置中。切換型態時套用該型態的保存值或預設尺寸。
+  - 型態只由視窗寬度決定：內容寬度 ≥ 640 邏輯 px 為寬版，否則為窄版；使用者拖拉寬度就自然切換。
+  - `window_state.rs`：只追蹤 `main` 視窗，監聽 `Moved`／`Resized`（debounce 500ms），依當下寬度判斷型態，把位置（外框左上角）與大小（內容區）以邏輯座標分別保存到 `config.window.narrow`／`config.window.wide`，並記錄 `config.window.layout`（最後使用的型態）。最小化或全螢幕時不保存。
+  - 啟動時還原最後型態的保存值；保存位置與任何螢幕的交集不足（可拖曳的標題列露不出來）時置中。
+  - `toggle_layout` command：切到另一個型態，套用該型態的保存值，沒有保存值時用預設尺寸（窄版 `320 × 850`、寬版 `860 × 620`）並保留目前位置；回傳新型態。
+  - 判斷型態、驗證位置、讀寫 `config.window` 的部分寫成純函式並加單元測試。
+- **驗證**：`cargo test`；本機拖拉寬度跨過 640、移動位置後重開 Cue，兩種型態各自的位置大小都還原。
+
+### 4-2-03b feat: 寬版編輯室舞台與型態切換按鈕
+- **UI**：是
+- **預計檔案**（7）：`src/components/shell/Layout.tsx`、`src/components/newsroom/Stage.tsx`、`src/components/newsroom/DeskCard.tsx`、`src/store/useCue.ts`、`src/App.tsx`、`src/components/shell/TitleBar.tsx`、`src/ipc/api.ts`
+- **實作重點**：
+  - **窄版側邊停靠**：只有側邊欄。**寬版「雜誌編輯室」**：左側工作區目錄欄（沿用側邊欄）＋右側舞台。
+  - store 的 `layout` 跟隨視窗寬度（`matchMedia('(min-width: 640px)')`，與後端判斷一致）；標題列 `Expand`／`Collapse` 按鈕呼叫 `toggle_layout`。
   - `Stage`：依工作區分組排列 `DeskCard`；`DeskCard`（靜態）：標籤／名稱、類型、`StatusLight`、位置提示、卡片樣式全用主題變數（`--bg-surface`、`--radius-lg`、`--border-*`、`--shadow-panel`）；點擊聚焦（`done` 由後端聚焦時自動回 `idle`，slice-5 起生效）；加 `data-drop-target="session:<id>"` 支援拖檔派工。角色插畫留給 slice-6。
   - 兩種型態共用同一份 store 與操作邏輯，切換時不遺失任何狀態。
-- **驗證**：切換、拖拉、重開 Cue 後兩種型態各自的位置大小都還原。
+- **驗證**：`pnpm verify`；本機一鍵切換與拖拉寬度，畫面隨之切換、狀態不遺失。
 
 ### 4-2-04 feat: 底部控制列、視窗置頂與音效開關
 - **UI**：是
