@@ -92,6 +92,43 @@ export function setVibrancy(enabled: boolean): Promise<VibrancyStatus> {
   return call<VibrancyStatus>("set_vibrancy", { enabled })
 }
 
+/** 匯入的配色，全部是 sRGB 的小寫 `#rrggbb`；`ansi` 固定 16 色（0–7 一般色、8–15 亮色）。 */
+export interface CustomThemePalette {
+  background: string
+  foreground: string
+  ansi: string[]
+}
+
+/** 「我的主題」中的一套主題；`name` 是使用者可改的名稱，一律當純文字顯示。 */
+export interface CustomTheme {
+  id: string
+  name: string
+  palette: CustomThemePalette
+}
+
+/** 自訂主題清單有變動時 Rust 送出的事件名稱，內容為完整清單（`CustomTheme[]`）。 */
+export const CUSTOM_THEMES_CHANGED = "custom-themes-changed"
+
+/** 所有自訂主題，依建立順序排列。 */
+export function listCustomThemes(): Promise<CustomTheme[]> {
+  return call<CustomTheme[]>("list_custom_themes")
+}
+
+/** 匯入 `.itermcolors`，名稱取檔名。檔案不合法時以 `theme_import_failed` reject，訊息說明原因。 */
+export function importItermcolors(path: string): Promise<CustomTheme> {
+  return call<CustomTheme>("import_itermcolors", { path })
+}
+
+/** 重新命名自訂主題。名稱空白、過長或含控制字元時以 `invalid_theme_name` reject。 */
+export function renameCustomTheme(id: string, name: string): Promise<CustomTheme> {
+  return call<CustomTheme>("rename_custom_theme", { id, name })
+}
+
+/** 刪除自訂主題；正在使用的話 Rust 先改回預設主題並送出 `theme-changed`。 */
+export function deleteCustomTheme(id: string): Promise<void> {
+  return call<void>("delete_custom_theme", { id })
+}
+
 /** 原生選單「顯示 › 主題」中的一個分組；沒有主題的分組不顯示。 */
 export interface ThemeMenuSection {
   label: string

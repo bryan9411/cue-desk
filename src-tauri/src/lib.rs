@@ -2,6 +2,7 @@ pub mod appearance;
 pub mod attribution;
 pub mod commands;
 pub mod config;
+pub mod custom_themes;
 pub mod discovery;
 pub mod dispatch;
 pub mod error;
@@ -74,6 +75,10 @@ pub fn run() {
             commands::set_default_open_mode,
             commands::get_hook_script_path,
             commands::reveal_cue_dir,
+            commands::list_custom_themes,
+            commands::import_itermcolors,
+            commands::rename_custom_theme,
+            commands::delete_custom_theme,
             commands::rebuild_menu,
             commands::get_automation_denied,
             commands::open_automation_settings,

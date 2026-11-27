@@ -2,12 +2,14 @@
 import { listen } from "@tauri-apps/api/event"
 import type { BranchChange, CueError, Snapshot } from "../types"
 import {
+  CUSTOM_THEMES_CHANGED,
   getAutomationDenied,
   getSnapshot,
   getUiPrefs,
   THEME_CHANGED,
   toCueError,
   UI_PREFS_CHANGED,
+  type CustomTheme,
   type PrefsTab,
   type ThemePrefs,
   type UiPrefs,
@@ -46,6 +48,11 @@ export function onBranchChanged(handler: (change: BranchChange) => void): () => 
 /** 訂閱 `theme-changed`（任何視窗提交主題後送出，提交的視窗自己也會收到）；取消方式同 `onSessionsUpdated`。 */
 export function onThemeChanged(handler: (prefs: ThemePrefs) => void): () => void {
   return subscribe(THEME_CHANGED, handler)
+}
+
+/** 訂閱 `custom-themes-changed`（匯入、重新命名或刪除自訂主題後送出）；取消方式同 `onSessionsUpdated`。 */
+export function onCustomThemesChanged(handler: (themes: CustomTheme[]) => void): () => void {
+  return subscribe(CUSTOM_THEMES_CHANGED, handler)
 }
 
 /**

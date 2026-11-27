@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::config::{self, CueConfig, TerminalBackendPref, ThemePrefs, ThemePrefsPatch, UiPrefs, Workspace};
+use crate::custom_themes::{CustomTheme, CustomThemeStore, CUSTOM_THEMES_CHANGED};
 use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
@@ -192,6 +193,48 @@ pub async fn reveal_cue_dir() -> Result<(), CueError> {
     let dir = config::cue_dir().ok_or_else(|| CueError::Io("取不到使用者主目錄".into()))?;
     std::fs::create_dir_all(&dir).map_err(|e| CueError::Io(format!("無法建立 {}：{e}", dir.display())))?;
     run_open(dir.into_os_string()).await
+}
+
+/// 所有自訂主題（「我的主題」），依建立順序排列。
+/// 自訂主題的同步指令都在主執行緒依序執行，彼此不會同時讀寫同一個檔案。
+#[tauri::command]
+pub fn list_custom_themes() -> Result<Vec<CustomTheme>, CueError> {
+    Ok(CustomThemeStore::open_default()?.list())
+}
+
+/// 匯入 `.itermcolors` 為新的自訂主題，名稱取檔名；成功後送出 [`CUSTOM_THEMES_CHANGED`]。
+#[tauri::command]
+pub fn import_itermcolors(app: AppHandle, path: PathBuf) -> Result<CustomTheme, CueError> {
+    let store = CustomThemeStore::open_default()?;
+    let theme = store.import(&path)?;
+    emit_custom_themes(&app, &store);
+    Ok(theme)
+}
+
+/// 重新命名自訂主題（去掉前後空白），回傳更新後的主題；成功後送出 [`CUSTOM_THEMES_CHANGED`]。
+#[tauri::command]
+pub fn rename_custom_theme(app: AppHandle, id: String, name: String) -> Result<CustomTheme, CueError> {
+    let store = CustomThemeStore::open_default()?;
+    let theme = store.rename(&id, &name)?;
+    emit_custom_themes(&app, &store);
+    Ok(theme)
+}
+
+/// 刪除自訂主題。正在使用或被跟隨系統指定的話先改回預設主題（送出 [`THEME_CHANGED`]），
+/// 讓各視窗在清單更新（[`CUSTOM_THEMES_CHANGED`]）之前就已離開這套主題。
+#[tauri::command]
+pub fn delete_custom_theme(app: AppHandle, id: String) -> Result<(), CueError> {
+    let store = CustomThemeStore::open_default()?;
+    store.delete(&id)?;
+    commit_theme_prefs(&app, |config| Ok(config.forget_theme(&id)))?;
+    emit_custom_themes(&app, &store);
+    Ok(())
+}
+
+fn emit_custom_themes(app: &AppHandle, store: &CustomThemeStore) {
+    if let Err(e) = app.emit(CUSTOM_THEMES_CHANGED, store.list()) {
+        eprintln!("[cue] 無法送出 {CUSTOM_THEMES_CHANGED}：{e}");
+    }
 }
 
 /// 以前端提供的主題分組重建原生選單列，`current` 對應的主題打勾。

@@ -100,6 +100,10 @@ export type CueErrorKind =
   | "unsafe_path"
   | "invalid_label"
   | "invalid_theme"
+  | "theme_import_failed"
+  | "invalid_theme_name"
+  | "theme_not_found"
+  | "theme_storage"
   | "unknown"
 
 export interface CueError {

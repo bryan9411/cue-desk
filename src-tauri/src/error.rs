@@ -45,6 +45,14 @@ pub enum CueError {
     InvalidTheme,
     /// 拖檔派工被拒絕，內容為原因。
     DispatchRejected(RejectReason),
+    /// 無法匯入配色檔，內容為原因。
+    ThemeImportFailed(String),
+    /// 主題名稱不合法（空白、過長或含控制字元），內容為原因。
+    InvalidThemeName(String),
+    /// 找不到指定的自訂主題，可能已被刪除。
+    ThemeNotFound,
+    /// 無法讀寫自訂主題檔，內容為原因。
+    ThemeStorage(String),
 }
 
 impl CueError {
@@ -66,6 +74,10 @@ impl CueError {
             CueError::InvalidLabel(_) => "invalid_label",
             CueError::InvalidTheme => "invalid_theme",
             CueError::DispatchRejected(_) => "dispatch_rejected",
+            CueError::ThemeImportFailed(_) => "theme_import_failed",
+            CueError::InvalidThemeName(_) => "invalid_theme_name",
+            CueError::ThemeNotFound => "theme_not_found",
+            CueError::ThemeStorage(_) => "theme_storage",
         }
     }
 
@@ -120,6 +132,10 @@ impl fmt::Display for CueError {
             CueError::InvalidLabel(msg) => write!(f, "標籤無效：{msg}"),
             CueError::InvalidTheme => write!(f, "主題名稱無效"),
             CueError::DispatchRejected(reason) => write!(f, "{reason}"),
+            CueError::ThemeImportFailed(msg) => write!(f, "無法匯入主題：{msg}"),
+            CueError::InvalidThemeName(msg) => write!(f, "主題名稱無效：{msg}"),
+            CueError::ThemeNotFound => write!(f, "找不到這個主題，可能已被刪除"),
+            CueError::ThemeStorage(msg) => write!(f, "無法存取我的主題：{msg}"),
         }
     }
 }
@@ -181,6 +197,22 @@ mod tests {
         let s = summarize(&long);
         assert_eq!(s.chars().count(), SUMMARY_MAX_CHARS + 1);
         assert!(s.ends_with('…'));
+    }
+
+    #[test]
+    fn serializes_custom_theme_errors() {
+        let json = serde_json::to_value(CueError::ThemeImportFailed("配色檔缺少「Ansi 5 Color」".into())).unwrap();
+        assert_eq!(json["kind"], "theme_import_failed");
+        assert_eq!(json["message"], "無法匯入主題：配色檔缺少「Ansi 5 Color」");
+
+        let json = serde_json::to_value(CueError::InvalidThemeName("名稱不得為空白".into())).unwrap();
+        assert_eq!(json["kind"], "invalid_theme_name");
+
+        let json = serde_json::to_value(CueError::ThemeNotFound).unwrap();
+        assert_eq!(json["kind"], "theme_not_found");
+
+        let json = serde_json::to_value(CueError::ThemeStorage("permission denied".into())).unwrap();
+        assert_eq!(json["kind"], "theme_storage");
     }
 
     #[test]

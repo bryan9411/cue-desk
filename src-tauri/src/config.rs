@@ -229,6 +229,23 @@ impl CueConfig {
         Ok(changed)
     }
 
+    /// 主題被刪除時，把指向它的目前主題與跟隨系統的淺色／深色主題改回預設值，回傳是否有變動。
+    pub fn forget_theme(&mut self, id: &str) -> bool {
+        let defaults = ThemePrefs::default();
+        let slots = [
+            (PREF_THEME, defaults.theme),
+            (PREF_LIGHT_THEME, defaults.light_theme),
+            (PREF_DARK_THEME, defaults.dark_theme),
+        ];
+        let mut changed = false;
+        for (key, fallback) in slots {
+            if self.preferences.get(key).and_then(Value::as_str) == Some(id) {
+                changed |= self.set_preference(key, Value::from(fallback));
+            }
+        }
+        changed
+    }
+
     /// 設定背景不透明度，超出範圍時夾回。回傳是否有變動（沒變動就不必寫檔）。
     pub fn set_opacity(&mut self, value: f64) -> bool {
         self.set_preference(PREF_OPACITY, Value::from(clamp_opacity(value)))
@@ -487,16 +504,20 @@ fn backup_broken(path: &Path) -> io::Result<PathBuf> {
     Ok(bak)
 }
 
-/// 原子寫入：同目錄寫 `<檔名>.tmp` → `sync_all` → `rename`。目錄權限設為 `0700`、檔案 `0600`。
+/// 原子寫入設定檔，見 [`write_atomic`]。
 pub fn save_atomic(path: &Path, config: &CueConfig) -> io::Result<()> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "設定檔路徑沒有上層目錄"))?;
-    fs::create_dir_all(dir)?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-
     let mut json = serde_json::to_vec_pretty(config).map_err(io::Error::other)?;
     json.push(b'\n');
+    write_atomic(path, &json)
+}
+
+/// 原子寫入：同目錄寫 `<檔名>.tmp` → `sync_all` → `rename`。目錄權限設為 `0700`、檔案 `0600`。
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "檔案路徑沒有上層目錄"))?;
+    fs::create_dir_all(dir)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
 
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(".tmp");
@@ -504,7 +525,7 @@ pub fn save_atomic(path: &Path, config: &CueConfig) -> io::Result<()> {
 
     let result = (|| {
         let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
-        file.write_all(&json)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         fs::rename(&tmp, path)
     })();
@@ -914,6 +935,21 @@ mod tests {
         assert_eq!(prefs.light_theme, "paper", "格式不合法回到預設");
         assert_eq!(prefs.dark_theme, "roast");
         assert!(prefs.first_run_card_shown);
+    }
+
+    #[test]
+    fn forget_theme_resets_only_slots_pointing_to_it() {
+        let mut c = CueConfig::default();
+        assert!(!c.forget_theme("custom-1"), "沒有指向它的欄位時不變動");
+
+        c.preferences.insert("theme".into(), json!("custom-1"));
+        c.preferences.insert("lightTheme".into(), json!("custom-1"));
+        c.preferences.insert("darkTheme".into(), json!("dracula"));
+        assert!(c.forget_theme("custom-1"));
+        let prefs = c.theme_prefs();
+        assert_eq!(prefs.theme, "paper");
+        assert_eq!(prefs.light_theme, "paper");
+        assert_eq!(prefs.dark_theme, "dracula", "指向其他主題的欄位不動");
     }
 
     #[test]
