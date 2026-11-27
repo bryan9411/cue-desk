@@ -25,6 +25,7 @@ use crate::terminal::{
 };
 use crate::vibrancy::{Vibrancy, VibrancyStatus};
 use crate::window_state::{self, Layout};
+use crate::windows::{self, PrefsTab};
 
 /// 主題偏好有變動時送出的事件名稱，內容為完整的 [`ThemePrefs`]，讓每個視窗都跟著切換。
 pub const THEME_CHANGED: &str = "theme-changed";
@@ -131,6 +132,13 @@ pub fn rebuild_menu(
 #[tauri::command]
 pub fn toggle_layout(window: WebviewWindow) -> Result<Layout, CueError> {
     window_state::toggle(&window)
+}
+
+/// 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去。
+/// 用非同步指令：在主執行緒上執行的同步指令裡建立 WebView 視窗可能鎖死。
+#[tauri::command]
+pub async fn open_prefs(app: AppHandle, tab: Option<PrefsTab>) -> Result<(), CueError> {
+    windows::open_prefs(&app, tab)
 }
 
 /// 聚焦工作階段。已結束的節點回傳 `SessionExited`。

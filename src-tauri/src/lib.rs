@@ -16,6 +16,7 @@ pub mod state;
 pub mod terminal;
 pub mod vibrancy;
 pub mod window_state;
+pub mod windows;
 
 use tauri::{Emitter, Manager, RunEvent};
 
@@ -23,6 +24,7 @@ use crate::git::GIT_BRANCH_CHANGED;
 use crate::state::{lock, AppState};
 use crate::vibrancy::Vibrancy;
 use crate::window_state::{WindowTracker, MAIN_WINDOW};
+use crate::windows::PrefsTracker;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -31,8 +33,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::load())
         .manage(WindowTracker::default())
+        .manage(PrefsTracker::default())
         .manage(Vibrancy::default())
-        .on_window_event(WindowTracker::handle_event)
+        .on_window_event(|window, event| {
+            WindowTracker::handle_event(window, event);
+            PrefsTracker::handle_event(window, event);
+        })
         // 前端啟動後會帶著主題清單重建一次；在那之前主題子選單只有「外觀設定…」，其他選單已可使用。
         .menu(|app| menu::build(app, &[], None))
         .on_menu_event(menu::handle_event)
@@ -63,6 +69,7 @@ pub fn run() {
             commands::rebuild_menu,
             commands::get_automation_denied,
             commands::open_automation_settings,
+            commands::open_prefs,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -93,6 +100,7 @@ pub fn run() {
         // 結束前補存視窗位置（debounce 可能還沒到），再寫完尚未寫入的設定。不關閉任何終端機工作階段。
         if let RunEvent::Exit = event {
             window_state::save_now(handle);
+            windows::save_now(handle);
             handle.state::<AppState>().flush_config();
         }
     });

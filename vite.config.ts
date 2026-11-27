@@ -31,6 +31,16 @@ export default defineConfig(() => ({
     },
   },
 
+  // 主視窗與偏好設定視窗各是一個頁面，共用同一份程式碼與樣式。
+  build: {
+    rolldownOptions: {
+      input: {
+        main: "index.html",
+        prefs: "prefs.html",
+      },
+    },
+  },
+
   test: {
     environment: "jsdom",
   },

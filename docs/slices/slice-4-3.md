@@ -21,15 +21,25 @@
 
 ## Commits
 
-### 4-3-01 feat: 偏好設定獨立視窗骨架
+### 4-3-01a feat: 偏好設定獨立視窗與位置保存
 - **UI**：是
-- **預計檔案**（7）：`prefs.html`、`src/prefs/main.tsx`、`src/prefs/PrefsApp.tsx`、`vite.config.ts`、`src-tauri/src/windows.rs`、`src-tauri/src/commands.rs`、`src/components/sidebar/BottomBar.tsx`
+- **預計檔案**（8）：`prefs.html`、`vite.config.ts`、`src/prefs/main.tsx`、`src/prefs/PrefsApp.tsx`、`src-tauri/src/windows.rs`、`src-tauri/src/window_state.rs`、`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`
 - **實作重點**：
   - Vite 多頁輸入（`index.html`、`prefs.html`）。
-  - `open_prefs(tab?)` command：以 `WebviewWindowBuilder` 建立 label **`prefs`**（capability 已涵蓋）的視窗，約 `760 × 640`、可調整大小、標題「偏好設定」；已開啟則聚焦並切換分頁。位置持久化於 `config.window.prefs`。
-  - `PrefsApp`：左側分頁「一般、終端機、外觀、通知、進階」，鍵盤可操作（`role="tablist"`）。啟動時套用目前主題並訂閱 `theme-changed`／預覽事件，使兩個視窗同步。
-  - 底部「設定」按鈕、App 選單「偏好設定…」（`Cmd + ,`）、「顯示 › 主題 › 外觀設定…」都開啟此視窗（後者直接切到外觀分頁）。
-- **驗證**：三個入口都能開啟；關閉後重開位置保留。
+  - `open_prefs(tab?)` command：以 `WebviewWindowBuilder` 建立 label **`prefs`**（capability 已涵蓋）的視窗，約 `760 × 640`、可調整大小、標題「偏好設定」；初始分頁以網址參數帶入。已開啟則聚焦並送出 `prefs-tab` 事件（前端訂閱於 4-3-01b）。
+  - 位置大小持久化於 `config.window.prefs`：移動／縮放 debounce 保存、關閉時立即保存；保存位置已不在任何螢幕內時置中。`window_state.rs` 公開螢幕範圍與可見判斷供共用。
+  - `PrefsApp`：左側分頁「一般、終端機、外觀、通知、進階」，鍵盤可操作（`role="tablist"`）。啟動時套用目前主題並訂閱 `theme-changed`，使兩個視窗同步。
+- **驗證**：`cargo test`（分頁解析、保存位置檢查）；`pnpm build` 產出 `dist/prefs.html`；實機以主視窗開發者工具呼叫 `open_prefs` 開啟，關閉後重開位置保留。
+
+### 4-3-01b feat: 底部設定按鈕與選單開啟偏好設定
+- **UI**：是
+- **預計檔案**（6）：`src/ipc/api.ts`、`src/ipc/events.ts`、`src-tauri/src/menu.rs`、`src/components/sidebar/BottomBar.tsx`、`src/prefs/PrefsApp.tsx`、`src/hooks/useNativeMenu.ts`（必要時加 `src/__tests__/nativeMenu.test.ts`）
+- **實作重點**：
+  - `api.ts` 加入 `openPrefs(tab?)`；`events.ts` 訂閱 `prefs-tab`，`MenuAction` 移除不再送到前端的偏好設定／外觀設定兩項。
+  - App 選單「偏好設定…」（`Cmd + ,`）與「顯示 › 主題 › 外觀設定…」在 Rust 端直接開啟偏好設定視窗（後者切到外觀分頁）。
+  - 底部「設定」按鈕改為可用並開啟偏好設定。
+  - `PrefsApp` 收到 `prefs-tab` 時切換分頁。
+- **驗證**：三個入口都能開啟；已開啟時聚焦並切換分頁；關閉後重開位置保留。
 
 ### 4-3-02 feat: 一般、終端機、通知、進階分頁
 - **UI**：是

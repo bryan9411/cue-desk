@@ -5,6 +5,7 @@
 //! 位置與大小一律以邏輯座標（point）保存：多螢幕的縮放倍率不同時，實體像素無法互相比較。
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -97,24 +98,36 @@ pub fn saved_layout(window: &Map<String, Value>) -> Layout {
 /// 某個型態保存的位置大小。數值不合理，或寬度其實屬於另一個型態時視為沒有保存，
 /// 否則套用後會切到錯的型態。
 pub fn saved_rect(window: &Map<String, Value>, layout: Layout) -> Option<Rect> {
-    let rect: Rect = serde_json::from_value(window.get(layout.key())?.clone()).ok()?;
+    parse_rect(window.get(layout.key())?).filter(|rect| layout_for_width(rect.width) == layout)
+}
+
+/// 讀回保存的位置大小；手動編輯成型別不符、非有限值或離譜尺寸時視為沒有保存。
+pub fn parse_rect(value: &Value) -> Option<Rect> {
+    let rect: Rect = serde_json::from_value(value.clone()).ok()?;
     let finite = [rect.x, rect.y, rect.width, rect.height].iter().all(|v| v.is_finite());
     let sane_size = |v: f64| (MIN_SAVED_SIZE..=MAX_SAVED_SIZE).contains(&v);
-    let valid = finite && sane_size(rect.width) && sane_size(rect.height) && layout_for_width(rect.width) == layout;
-    valid.then_some(rect)
+    (finite && sane_size(rect.width) && sane_size(rect.height)).then_some(rect)
+}
+
+/// 把位置大小記在 `key` 下。回傳是否有變動（沒變動就不必寫檔）。
+pub fn record_rect(window: &mut Map<String, Value>, key: &str, rect: Rect) -> bool {
+    let value = serde_json::to_value(rect).unwrap_or(Value::Null);
+    if window.get(key) == Some(&value) {
+        return false;
+    }
+    window.insert(key.into(), value);
+    true
 }
 
 /// 記錄目前型態與它的位置大小。回傳是否有變動（沒變動就不必寫檔）。
 pub fn record(window: &mut Map<String, Value>, layout: Layout, rect: Rect) -> bool {
     let layout_value = serde_json::to_value(layout).unwrap_or(Value::Null);
-    let rect_value = serde_json::to_value(rect).unwrap_or(Value::Null);
-    let unchanged = window.get(KEY_LAYOUT) == Some(&layout_value) && window.get(layout.key()) == Some(&rect_value);
-    if unchanged {
-        return false;
+    let layout_changed = window.get(KEY_LAYOUT) != Some(&layout_value);
+    if layout_changed {
+        window.insert(KEY_LAYOUT.into(), layout_value);
     }
-    window.insert(KEY_LAYOUT.into(), layout_value);
-    window.insert(layout.key().into(), rect_value);
-    true
+    let rect_changed = record_rect(window, layout.key(), rect);
+    layout_changed || rect_changed
 }
 
 /// 視窗的標題列是否有足夠的部分落在某個螢幕內。
@@ -160,7 +173,7 @@ pub fn toggle<R: Runtime>(window: &WebviewWindow<R>) -> Result<Layout, CueError>
 }
 
 /// 套用保存值；保存位置已不在任何螢幕內（例如外接螢幕拔掉了）時置中。
-fn apply_saved<R: Runtime>(window: &WebviewWindow<R>, rect: Rect) -> tauri::Result<()> {
+pub fn apply_saved<R: Runtime>(window: &WebviewWindow<R>, rect: Rect) -> tauri::Result<()> {
     window.set_size(LogicalSize::new(rect.width, rect.height))?;
     if is_reachable(rect, &logical_monitors(window)?) {
         window.set_position(LogicalPosition::new(rect.x, rect.y))
@@ -175,15 +188,20 @@ fn apply_default<R: Runtime>(window: &WebviewWindow<R>, layout: Layout) -> tauri
     window.set_size(LogicalSize::new(width, height))
 }
 
-/// 以邏輯座標取得目前型態與位置大小。最小化或全螢幕時回傳 `None`，那不是使用者想保存的尺寸。
+/// 以邏輯座標取得目前型態與位置大小。
 fn capture<R: Runtime>(window: &WebviewWindow<R>) -> Option<(Layout, Rect)> {
+    frame(window).map(|rect| (layout_for_width(rect.width), rect))
+}
+
+/// 以邏輯座標取得外框左上角與內容區大小。最小化或全螢幕時回傳 `None`，那不是使用者想保存的尺寸。
+pub fn frame<R: Runtime>(window: &WebviewWindow<R>) -> Option<Rect> {
     if window.is_minimized().unwrap_or(true) || window.is_fullscreen().unwrap_or(true) {
         return None;
     }
     let scale = window.scale_factor().ok()?;
     let position = window.outer_position().ok()?.to_logical::<f64>(scale);
     let (width, height) = logical_inner_size(window).ok()?;
-    Some((layout_for_width(width), Rect { x: position.x, y: position.y, width, height }))
+    Some(Rect { x: position.x, y: position.y, width, height })
 }
 
 fn logical_inner_size<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(f64, f64)> {
@@ -224,10 +242,31 @@ fn io_error(e: tauri::Error) -> CueError {
     CueError::Io(format!("無法調整視窗：{e}"))
 }
 
-/// 移動與縮放事件的 debounce：每個事件遞增世代，等待結束時世代沒變才保存。
+/// 移動與縮放事件的 debounce：每次排程遞增世代，等待結束時世代沒變才保存。
+#[derive(Default)]
+pub struct SaveDebounce {
+    generation: Arc<AtomicU64>,
+}
+
+impl SaveDebounce {
+    /// 最後一次排程後 [`SAVE_DEBOUNCE`] 內沒有新的排程，才執行 `save`。
+    pub fn schedule<R: Runtime>(&self, app: &AppHandle<R>, save: fn(&AppHandle<R>)) {
+        let generation = Arc::clone(&self.generation);
+        let scheduled = generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(SAVE_DEBOUNCE).await;
+            if generation.load(Ordering::SeqCst) == scheduled {
+                save(&app);
+            }
+        });
+    }
+}
+
+/// 主視窗位置大小的保存排程。
 #[derive(Default)]
 pub struct WindowTracker {
-    generation: AtomicU64,
+    debounce: SaveDebounce,
 }
 
 impl WindowTracker {
@@ -236,14 +275,8 @@ impl WindowTracker {
         if window.label() != MAIN_WINDOW || !matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
             return;
         }
-        let app = window.app_handle().clone();
-        let generation = app.state::<WindowTracker>().generation.fetch_add(1, Ordering::SeqCst) + 1;
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(SAVE_DEBOUNCE).await;
-            if app.state::<WindowTracker>().generation.load(Ordering::SeqCst) == generation {
-                save_now(&app);
-            }
-        });
+        let app = window.app_handle();
+        app.state::<WindowTracker>().debounce.schedule(app, save_now);
     }
 }
 
@@ -328,6 +361,23 @@ mod tests {
         }));
         assert_eq!(saved_rect(&window, Layout::Narrow), None);
         assert_eq!(saved_rect(&window, Layout::Wide), None);
+    }
+
+    #[test]
+    fn record_rect_reports_changes_and_reads_back() {
+        let mut window = Map::new();
+        let prefs = rect(300.0, 200.0, 760.0, 640.0);
+        assert!(record_rect(&mut window, "prefs", prefs));
+        assert!(!record_rect(&mut window, "prefs", prefs));
+        assert_eq!(window.get("prefs").and_then(parse_rect), Some(prefs));
+        assert_eq!(saved_layout(&window), Layout::Narrow, "不影響主視窗的型態");
+    }
+
+    #[test]
+    fn parse_rect_rejects_malformed_values() {
+        assert_eq!(parse_rect(&json!({ "x": 0, "y": 0, "width": 760 })), None);
+        assert_eq!(parse_rect(&json!({ "x": 0, "y": 0, "width": 760, "height": 50 })), None);
+        assert_eq!(parse_rect(&json!("760x640")), None);
     }
 
     #[test]
