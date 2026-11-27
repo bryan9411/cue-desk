@@ -13,6 +13,7 @@ use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
 use crate::layout;
+use crate::menu::{self, ThemeMenuSection};
 use crate::model::{SessionKey, SessionKind, Status};
 use crate::registry::SessionNode;
 use crate::shell::SessionKindToCreate;
@@ -86,6 +87,17 @@ pub fn set_sound_enabled(state: State<'_, AppState>, enabled: bool) -> UiPrefs {
         state.save_config(&config);
     }
     config.ui_prefs()
+}
+
+/// 以前端提供的主題分組重建原生選單列，`current` 對應的主題打勾。
+/// 主題清單或目前主題變動後由前端呼叫；同步指令在主執行緒執行，可以直接替換選單。
+#[tauri::command]
+pub fn rebuild_menu(
+    app: AppHandle,
+    sections: Vec<ThemeMenuSection>,
+    current: Option<String>,
+) -> Result<(), CueError> {
+    menu::rebuild(&app, &sections, current.as_deref())
 }
 
 /// 在窄版與寬版之間切換，套用目標型態保存的位置大小（沒有保存值時用預設尺寸），回傳切換後的型態。

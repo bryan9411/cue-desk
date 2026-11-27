@@ -6,6 +6,7 @@ pub mod dispatch;
 pub mod error;
 pub mod git;
 pub mod layout;
+pub mod menu;
 pub mod model;
 pub mod osascript;
 pub mod process;
@@ -29,6 +30,9 @@ pub fn run() {
         .manage(AppState::load())
         .manage(WindowTracker::default())
         .on_window_event(WindowTracker::handle_event)
+        // 前端啟動後會帶著主題清單重建一次；在那之前主題子選單只有「外觀設定…」，其他選單已可使用。
+        .menu(|app| menu::build(app, &[], None))
+        .on_menu_event(menu::handle_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
             commands::focus_session,
@@ -51,6 +55,7 @@ pub fn run() {
             commands::get_ui_prefs,
             commands::set_always_on_top,
             commands::set_sound_enabled,
+            commands::rebuild_menu,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

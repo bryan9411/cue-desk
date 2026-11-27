@@ -2,11 +2,13 @@ import { useEffect } from "react"
 import { CreateSessionModal } from "./components/CreateSessionModal"
 import { Layout } from "./components/shell/Layout"
 import { TitleBar } from "./components/shell/TitleBar"
+import { useNativeMenu } from "./hooks/useNativeMenu"
 import { getUiPrefs } from "./ipc/api"
 import { onBranchChanged, subscribeSnapshots } from "./ipc/events"
 import { useCue } from "./store/useCue"
 
 function App() {
+  useNativeMenu()
   useEffect(() => {
     const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
     getUiPrefs().then(setUiPrefs).catch(reportError)

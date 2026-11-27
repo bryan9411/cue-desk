@@ -61,6 +61,17 @@ export function setThemePrefs(patch: ThemePrefsPatch): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_theme_prefs", { patch })
 }
 
+/** 原生選單「顯示 › 主題」中的一個分組；沒有主題的分組不顯示。 */
+export interface ThemeMenuSection {
+  label: string
+  themes: { id: string; name: string }[]
+}
+
+/** 以主題分組重建原生選單列，`current` 對應的主題打勾。id 格式不合法時以 `invalid_theme` reject。 */
+export function rebuildMenu(sections: ThemeMenuSection[], current: string | null): Promise<void> {
+  return call<void>("rebuild_menu", { sections, current })
+}
+
 /** 主視窗型態：窄版只有側邊欄，寬版多一個編輯室舞台。 */
 export type Layout = "narrow" | "wide"
 
