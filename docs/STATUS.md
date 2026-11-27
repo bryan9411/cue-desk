@@ -88,7 +88,7 @@
 
 ## slice-4 外觀、面板與效率（M3）
 
-- [ ] **slice-4-1 主題引擎** → `docs/slices/slice-4-1.md`
+- [x] **slice-4-1 主題引擎** → `docs/slices/slice-4-1.md`
   - [x] 4-1-01 feat: 主題型別與 8 套風格主題
   - [x] 4-1-02 feat: 色彩工具、推導規則與 8 套經典配色
   - [x] 👤 4-1-H1 同意下載 OFL 字型檔
@@ -96,7 +96,7 @@
   - [x] 4-1-04a feat: 主題偏好設定的讀寫 commands
   - [x] 4-1-04b feat: 主題引擎的套用、預覽與提交
   - [x] 4-1-04c feat: 啟動時套用主題並改用漸層畫標題列分隔
-  - [ ] 4-1-05 test: 禁止硬編碼樣式的自動檢查
+  - [x] 4-1-05 test: 禁止硬編碼樣式的自動檢查
 - [ ] **slice-4-2 主視窗外殼** → `docs/slices/slice-4-2.md`
   - [ ] 4-2-01 feat: Overlay 標題列、標誌與細線圖示集
   - [ ] 4-2-02 feat: 狀態燈支援 geometric 形狀

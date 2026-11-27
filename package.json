@@ -12,6 +12,7 @@
     "format": "prettier --write src vite.config.ts",
     "format:check": "prettier --check src vite.config.ts",
     "verify": "bash scripts/verify.sh",
+    "lint:style": "node scripts/check-hardcoded-style.mjs",
     "release": "release-it"
   },
   "dependencies": {
