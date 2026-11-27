@@ -1,29 +1,21 @@
 import { ask, open } from "@tauri-apps/plugin-dialog"
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
-import { ClassicSwatch } from "../../components/theme/ClassicSwatch"
 import { CustomThemeCard } from "../../components/theme/CustomThemeCard"
 import { FollowSystemControl } from "../../components/theme/FollowSystemControl"
 import { OpacitySlider } from "../../components/theme/OpacitySlider"
-import { ThemeThumbnail } from "../../components/theme/ThemeThumbnail"
+import { ThemeCard, type CardVariant } from "../../components/theme/ThemeCard"
 import { useThemePreview, type ThemePreview } from "../../components/theme/useThemePreview"
-import { Check, Import } from "../../components/icons/Icons"
+import { Import } from "../../components/icons/Icons"
 import { deleteCustomTheme, importItermcolors, renameCustomTheme } from "../../ipc/api"
 import { CLASSIC_THEMES } from "../../themes/classic"
 import { customThemeDefs } from "../../themes/registry"
 import { STYLE_THEMES } from "../../themes/builtin"
-import type { ThemeAppearance, ThemeDef } from "../../themes/types"
+import type { ThemeDef } from "../../themes/types"
 import { useCue } from "../../store/useCue"
 import { BUTTON_CLASS, SettingRow, SettingsGroup, type RunChange } from "../controls"
 
 /** 每列的卡片數；上下方向鍵依此跨列移動。 */
 const COLUMNS = 4
-
-const APPEARANCE_TEXT: Record<ThemeAppearance, string> = {
-  light: "淺色",
-  dark: "深色",
-}
-
-type CardVariant = "thumbnail" | "swatch"
 
 /** 方向鍵在格狀卡片間移動，到邊界時停住；Home／End 跳到第一張與最後一張。其他按鍵回傳 `null`。 */
 function gridIndexForKey(key: string, index: number, count: number): number | null {
@@ -44,65 +36,6 @@ function gridIndexForKey(key: string, index: number, count: number): number | nu
     default:
       return null
   }
-}
-
-const CARD_CLASS =
-  "flex w-full min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-
-function cardClass(current: boolean, previewing: boolean): string {
-  if (current) return `${CARD_CLASS} border-accent bg-surface ring-1 ring-accent`
-  if (previewing) return `${CARD_CLASS} border-border-strong bg-surface`
-  return `${CARD_CLASS} border-border-subtle hover:border-border-strong`
-}
-
-/** 卡片右下的標記：預覽中優先，其次是縮圖卡片的明暗；色票卡片平常不顯示。 */
-function cardTag(theme: ThemeDef, variant: CardVariant, previewing: boolean): string | null {
-  if (previewing) return "預覽中"
-  return variant === "thumbnail" ? APPEARANCE_TEXT[theme.appearance] : null
-}
-
-interface ThemeCardProps {
-  theme: ThemeDef
-  variant: CardVariant
-  current: boolean
-  previewing: boolean
-  tabStop: boolean
-  preview: ThemePreview
-  buttonRef: (el: HTMLButtonElement | null) => void
-  onFocused: () => void
-}
-
-function ThemeCard({ theme, variant, current, previewing, tabStop, preview, buttonRef, onFocused }: ThemeCardProps) {
-  const tag = cardTag(theme, variant, previewing && !current)
-
-  function handleFocus() {
-    onFocused()
-    preview.preview(theme.id)
-  }
-
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      tabIndex={tabStop ? 0 : -1}
-      onMouseEnter={() => preview.preview(theme.id)}
-      onMouseLeave={preview.release}
-      onFocus={handleFocus}
-      onBlur={preview.release}
-      onClick={() => preview.commit(theme.id)}
-      className={cardClass(current, previewing)}
-    >
-      <span className="flex flex-1 flex-col">
-        {variant === "thumbnail" ? <ThemeThumbnail theme={theme} /> : <ClassicSwatch theme={theme} />}
-      </span>
-      <span className="flex min-w-0 items-center gap-1 px-0.5">
-        {current && <Check size={13} strokeWidth={2} className="shrink-0 text-accent" />}
-        <span className="min-w-0 flex-1 truncate text-[12px] leading-4 text-primary">{theme.name}</span>
-        {tag && <span className="shrink-0 text-[11px] leading-4 text-muted">{tag}</span>}
-        {current && <span className="sr-only">，目前使用</span>}
-      </span>
-    </button>
-  )
 }
 
 interface ThemeGridProps {

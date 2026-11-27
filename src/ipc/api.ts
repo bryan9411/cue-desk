@@ -63,6 +63,11 @@ export function setThemePrefs(patch: ThemePrefsPatch): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_theme_prefs", { patch })
 }
 
+/** 記下首次啟動的外觀卡片已經出現過，之後不再顯示。 */
+export async function markFirstRunCardShown(): Promise<void> {
+  await setThemePrefs({ firstRunCardShown: true })
+}
+
 /** 設定外殼背景的不透明度並持久化（超出 0.7～1.0 時夾回），回傳更新後的完整偏好；有變動時送出 `theme-changed`。 */
 export function setOpacity(value: number): Promise<ThemePrefs> {
   return call<ThemePrefs>("set_opacity", { value })
