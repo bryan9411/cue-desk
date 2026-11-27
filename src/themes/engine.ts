@@ -1,7 +1,10 @@
 // 主題的套用、預覽與提交。已提交的主題記在 store，預覽只改畫面、不寫設定。
+import { emit, listen } from "@tauri-apps/api/event"
 import { getCurrentWindow } from "@tauri-apps/api/window"
+import type { CSSProperties } from "react"
 import { getThemePrefs, setThemePrefs, setVibrancy, type ThemePrefs, type VibrancyStatus } from "../ipc/api"
 import { onThemeChanged } from "../ipc/events"
+import { syncUnlisten } from "../ipc/unlisten"
 import { useCue } from "../store/useCue"
 import { DEFAULT_THEME_ID } from "./builtin"
 import { findTheme } from "./registry"
@@ -25,6 +28,19 @@ let savedOpacity = OPAQUE
 let vibrancyAvailable = true
 /** 畫面上正在顯示的主題（含預覽中的），不透明度或毛玻璃狀態改變時用它重畫背景。 */
 let shownTheme: ThemeDef | null = null
+/** 畫面上的預覽是哪個視窗發起的（視窗 label）；沒有預覽時為 `null`。 */
+let previewSource: string | null = null
+
+/**
+ * 預覽在視窗間同步的事件名稱。`id` 為 `null` 表示結束預覽。
+ * 送出的視窗自己也會收到，所以帶上 `source`，收到自己的事件時略過。
+ */
+export const THEME_PREVIEW = "theme-preview"
+
+export interface ThemePreviewEvent {
+  id: string | null
+  source: string
+}
 
 /** 主題要寫入的所有變數，含補上的角色色板。 */
 export function resolveVars(theme: ThemeDef): Record<string, string> {
@@ -44,6 +60,14 @@ export function applyVars(theme: ThemeDef, root: HTMLElement = document.document
   for (const [key, value] of Object.entries(resolveVars(theme))) root.style.setProperty(key, value)
 }
 
+/**
+ * 把主題變數設在單一元素上（例如主題縮圖），只影響它和它的子元素。
+ * 以 React 的 `style` 寫入，同樣走 CSSOM，不受 CSP 限制。
+ */
+export function scopedThemeStyle(theme: ThemeDef): CSSProperties {
+  return resolveVars(theme) as CSSProperties
+}
+
 /** 外殼背景實際使用的變數：把主題底色依不透明度與透明混合。 */
 export function backgroundVars(opacity: number): Record<string, string> {
   const percent = `${Math.round(opacity * 100)}%`
@@ -53,8 +77,12 @@ export function backgroundVars(opacity: number): Record<string, string> {
   }
 }
 
+function windowLabel(): string {
+  return getCurrentWindow().label
+}
+
 function isMainWindow(): boolean {
-  return getCurrentWindow().label === MAIN_WINDOW_LABEL
+  return windowLabel() === MAIN_WINDOW_LABEL
 }
 
 /** 這套主題在目前視窗實際使用的不透明度。 */
@@ -108,8 +136,9 @@ function show(theme: ThemeDef): void {
   syncVibrancy(theme)
 }
 
-/** 記為已提交並套用到畫面，不寫設定。 */
+/** 記為已提交並套用到畫面，不寫設定。已提交的主題取代任何預覽。 */
 function adopt(theme: ThemeDef): void {
+  previewSource = null
   useCue.getState().setThemeId(theme.id)
   show(theme)
 }
@@ -119,23 +148,58 @@ function committedTheme(): ThemeDef {
   return findTheme(useCue.getState().themeId ?? DEFAULT_THEME_ID)
 }
 
-/** 暫時套用主題（例如游標停在選單項目上），不寫設定。 */
-export function previewTheme(id: string): void {
-  show(findTheme(id))
+/** 預覽只影響畫面，其他視窗沒跟上也不影響任何功能，所以送不出去時不處理。 */
+function ignorePreviewSyncError() {}
+
+function broadcastPreview(id: string | null): void {
+  const payload: ThemePreviewEvent = { id, source: windowLabel() }
+  emit(THEME_PREVIEW, payload).catch(ignorePreviewSyncError)
 }
 
-/** 結束預覽，還原為已提交的主題。 */
-export function cancelPreview(): void {
+/**
+ * 套用其他視窗的預覽。結束預覽只在畫面上的預覽正是那個視窗發起的時候才還原，
+ * 不會蓋掉這個視窗自己正在進行的預覽。
+ */
+function handleRemotePreview({ id, source }: ThemePreviewEvent): void {
+  if (source === windowLabel()) return
+  if (id !== null) {
+    previewSource = source
+    show(findTheme(id))
+    return
+  }
+  if (previewSource !== source) return
+  previewSource = null
   show(committedTheme())
+}
+
+/** 暫時套用主題（例如游標停在主題卡片上），不寫設定；其他視窗同步預覽。 */
+export function previewTheme(id: string): void {
+  previewSource = windowLabel()
+  show(findTheme(id))
+  broadcastPreview(id)
+}
+
+/** 結束預覽，還原為已提交的主題。沒有預覽時不做任何事。 */
+export function cancelPreview(): void {
+  if (previewSource === null) return
+  const ownPreview = previewSource === windowLabel()
+  previewSource = null
+  show(committedTheme())
+  if (ownPreview) broadcastPreview(null)
 }
 
 /**
  * 套用並持久化主題。Rust 寫入後送出 `theme-changed`，其他視窗隨之切換。
  * 持久化失敗時以 `CueError` reject；畫面維持新主題，下次啟動回到原本的主題。
+ *
+ * 正在預覽時先把其他視窗的預覽換成這套：提交的若正是目前的主題，Rust 不會送出 `theme-changed`，
+ * 其他視窗就會一直停在先前預覽的主題。
  */
 export async function commitTheme(id: string): Promise<void> {
   const theme = findTheme(id)
+  const wasPreviewing = previewSource === windowLabel()
   adopt(theme)
+  if (wasPreviewing) broadcastPreview(theme.id)
   await setThemePrefs({ theme: theme.id })
 }
 
@@ -154,13 +218,23 @@ export function applyThemePrefs(prefs: ThemePrefs): void {
   adopt(theme)
 }
 
+/** 收到的預覽事件交給 `handleRemotePreview`。 */
+function deliverRemotePreview(event: { payload: ThemePreviewEvent }): void {
+  handleRemotePreview(event.payload)
+}
+
 /**
  * 啟動主題引擎：先訂閱 `theme-changed` 再取目前的偏好，兩者之間的變動不會遺漏。
  * 取不到偏好時維持預設主題（主題不影響任何功能，不另外顯示錯誤）。
  * 回傳的函式取消訂閱。
  */
 export async function startThemeEngine(): Promise<() => void> {
-  const stop = onThemeChanged(applyThemePrefs)
+  const stopThemeChanged = onThemeChanged(applyThemePrefs)
+  const stopPreview = syncUnlisten(listen(THEME_PREVIEW, deliverRemotePreview), ignorePreviewSyncError)
+  function stop() {
+    stopThemeChanged()
+    stopPreview()
+  }
   const prefs = await getThemePrefs().catch(() => null)
   // 等待期間已收到事件時，事件較新，不再套用初始偏好。
   if (useCue.getState().themeId === null) {

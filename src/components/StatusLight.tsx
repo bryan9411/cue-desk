@@ -57,8 +57,16 @@ export function statusText(status: Status): string {
   return STATUS_TEXT[status]
 }
 
-export function StatusLight({ status, size = 10 }: { status: Status; size?: number }) {
-  const shape = toStatusShape(useCssVar("--status-shape"))
+interface StatusLightProps {
+  status: Status
+  size?: number
+  /** 指定形狀，不跟隨目前的主題；用於以其他主題繪製的縮圖。 */
+  shape?: StatusShape
+}
+
+export function StatusLight({ status, size = 10, shape: fixedShape }: StatusLightProps) {
+  const themeShape = toStatusShape(useCssVar("--status-shape"))
+  const shape = fixedShape ?? themeShape
   return (
     <svg
       width={size}

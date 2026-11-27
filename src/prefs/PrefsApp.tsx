@@ -5,6 +5,7 @@ import { onPrefsTab, subscribeUiPrefs } from "../ipc/events"
 import type { CueError } from "../types"
 import type { RunChange } from "./controls"
 import { AdvancedTab } from "./tabs/AdvancedTab"
+import { AppearanceTab } from "./tabs/AppearanceTab"
 import { GeneralTab } from "./tabs/GeneralTab"
 import { NotificationTab } from "./tabs/NotificationTab"
 import { TerminalTab } from "./tabs/TerminalTab"
@@ -72,7 +73,7 @@ interface TabContentProps {
   onUiPrefsChange: (prefs: UiPrefs) => void
 }
 
-/** 目前分頁的設定內容；外觀分頁的內容另外提供。 */
+/** 目前分頁的設定內容。 */
 function TabContent({ tab, overview, uiPrefs, run, onOverviewChange, onUiPrefsChange }: TabContentProps) {
   switch (tab) {
     case "general":
@@ -92,7 +93,7 @@ function TabContent({ tab, overview, uiPrefs, run, onOverviewChange, onUiPrefsCh
     case "advanced":
       return <AdvancedTab run={run} />
     case "appearance":
-      return null
+      return <AppearanceTab run={run} />
   }
 }
 

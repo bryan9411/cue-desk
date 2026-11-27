@@ -7,13 +7,16 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, Web
 
 use crate::error::CueError;
 use crate::state::{lock, AppState};
-use crate::window_state::{self, SaveDebounce};
+use crate::window_state::{self, SaveDebounce, MAIN_WINDOW};
 
 /// 偏好設定視窗的 label；capability 依這個名稱授權。
 pub const PREFS_WINDOW: &str = "prefs";
 
 /// 偏好設定視窗已開啟時送給它的事件名稱，內容為要切換到的 [`PrefsTab`]。
 pub const PREFS_TAB: &str = "prefs-tab";
+
+/// 主題預覽在視窗間同步的事件名稱，內容為 `{ id, source }`；`id` 為 `null` 表示結束預覽。
+const THEME_PREVIEW: &str = "theme-preview";
 
 /// `config.window` 中保存偏好設定視窗位置大小的鍵。
 const KEY_PREFS: &str = "prefs";
@@ -125,8 +128,17 @@ impl PrefsTracker {
                 app.state::<PrefsTracker>().debounce.schedule(app, save_now);
             }
             WindowEvent::CloseRequested { .. } => save_now(app),
+            WindowEvent::Destroyed => end_preview(app),
             _ => {}
         }
+    }
+}
+
+/// 偏好設定視窗關閉時若還在預覽主題，主視窗會停在預覽的主題上；頁面自己來不及送出結束預覽，改由這裡代送。
+fn end_preview<R: Runtime>(app: &AppHandle<R>) {
+    let payload = serde_json::json!({ "id": null, "source": PREFS_WINDOW });
+    if let Err(e) = app.emit_to(MAIN_WINDOW, THEME_PREVIEW, payload) {
+        eprintln!("[cue] 無法送出 {THEME_PREVIEW}：{e}");
     }
 }
 
