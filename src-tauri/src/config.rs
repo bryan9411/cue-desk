@@ -513,6 +513,12 @@ pub fn save_atomic(path: &Path, config: &CueConfig) -> io::Result<()> {
 
 /// 原子寫入：同目錄寫 `<檔名>.tmp` → `sync_all` → `rename`。目錄權限設為 `0700`、檔案 `0600`。
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomic_with_mode(path, bytes, 0o600)
+}
+
+/// 同 [`write_atomic`]，檔案權限改為 `mode`。權限在 rename 前就設好，
+/// 讀取端不會看到寫到一半或權限還沒改好的檔案。
+pub fn write_atomic_with_mode(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "檔案路徑沒有上層目錄"))?;
@@ -524,7 +530,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_file_name(tmp_name);
 
     let result = (|| {
-        let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(&tmp)?;
+        // `mode()` 只在新建時生效且受 umask 影響；殘留的暫存檔或嚴格的 umask 都要明確設定。
+        file.set_permissions(fs::Permissions::from_mode(mode))?;
         file.write_all(bytes)?;
         file.sync_all()?;
         fs::rename(&tmp, path)

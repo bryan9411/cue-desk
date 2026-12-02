@@ -107,6 +107,7 @@ pub fn run() {
             });
             appearance::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
+            hook::install_script::install();
             hook::start(app.handle().clone());
             Ok(())
         })

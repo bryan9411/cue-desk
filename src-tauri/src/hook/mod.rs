@@ -2,6 +2,7 @@
 //!
 //! `Running`／`Waiting`／`Done` 只從這裡進來；Cue 不解析終端機輸出，也不以閒置時間推測狀態。
 
+pub mod install_script;
 pub mod protocol;
 pub mod server;
 
