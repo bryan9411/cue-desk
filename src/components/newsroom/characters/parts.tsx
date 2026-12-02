@@ -64,7 +64,7 @@ export function Hand({ x, y, className }: { x: number; y: number; className: str
   )
 }
 
-export type Expression = "calm"
+export type Expression = "calm" | "focused"
 
 /** 臉朝右的五官；原點為頭部中心。 */
 const FACES: Record<Expression, ReactNode> = {
@@ -73,6 +73,14 @@ const FACES: Record<Expression, ReactNode> = {
       <ellipse cx={4.6} cy={3.2} rx={2.1} ry={1.2} className="char-blush" />
       <Ink d="M2.4 -1.2 C 3.4 0.5, 5.6 0.5, 6.6 -1.2" weight="fine" />
       <Ink d="M6.2 5.4 C 7.3 6.3, 8.6 6.1, 9.3 5" weight="fine" />
+    </>
+  ),
+  // 眉尾往鼻樑壓低成皺眉，嘴抿成一直線。
+  focused: (
+    <>
+      <Ink d="M2.2 -4.2 L7 -2.6" weight="fine" />
+      <circle cx={4.8} cy={-0.2} r={1.15} className="char-tone-ink" />
+      <Ink d="M6.6 5.8 L9.4 5.2" weight="fine" />
     </>
   ),
 }
@@ -93,6 +101,55 @@ export function Head({ expression }: { expression: Expression }) {
       />
       <Ink d="M-3.2 -0.6 C -5.8 -1.2, -6.2 3.9, -3.1 3.7" weight="fine" />
       <g className="char-face">{FACES[expression]}</g>
+    </g>
+  )
+}
+
+export type FrontExpression = "eager"
+
+/** 正面的五官；原點為頭部中心。 */
+const FRONT_FACES: Record<FrontExpression, ReactNode> = {
+  // 眉毛上揚、雙眼睜大看著你，嘴張成小圓。
+  eager: (
+    <>
+      <ellipse cx={-6} cy={3.2} rx={1.9} ry={1.1} className="char-blush" />
+      <ellipse cx={6} cy={3.2} rx={1.9} ry={1.1} className="char-blush" />
+      <Ink d="M-5.8 -4.6 C -4.8 -5.8, -2.8 -5.8, -1.8 -4.8 M1.8 -4.8 C 2.8 -5.8, 4.8 -5.8, 5.8 -4.6" weight="fine" />
+      <ellipse cx={-3.6} cy={-0.8} rx={1.15} ry={1.6} className="char-tone-ink" />
+      <ellipse cx={3.6} cy={-0.8} rx={1.15} ry={1.6} className="char-tone-ink" />
+      <path d="M-1.8 4.4 C -1.2 7, 1.2 7, 1.8 4.4 Z" className="char-tone-ink" />
+    </>
+  ),
+}
+
+/** 轉向正面的頭部：頭頂包頭、斜瀏海與正面五官；原點為頭部中心。 */
+export function HeadFront({ expression }: { expression: FrontExpression }) {
+  return (
+    <g className="char-head">
+      <Inked d="M-2.6 -12.4 C -3.2 -17, 4.4 -17.6, 4.6 -13 C 4.8 -10.6, 1.6 -9.6, -0.6 -10 Z" tone="ink" />
+      <Inked
+        d="M0 -10.6 C 6.2 -10.6, 10.6 -6, 10.4 0.2 C 10.2 6.2, 5.6 10.2, 0 10.2 C -5.6 10.2, -10.2 6.2, -10.4 0.2 C -10.6 -6, -6.2 -10.6, 0 -10.6 Z"
+        tone="paper"
+      />
+      <Inked
+        d="M-10.4 1.6 C -11.6 -7.4, -6 -11.8, 0 -11.8 C 6 -11.8, 11.6 -7.4, 10.4 1.6 C 9 -3.2, 5.4 -6, 1 -6.4 C -1 -3.8, -4.8 -1.6, -10.4 1.6 Z"
+        tone="ink"
+        weight="fine"
+      />
+      <g className="char-face">{FRONT_FACES[expression]}</g>
+    </g>
+  )
+}
+
+/** 張開的手掌：三指加拇指，掌心朝外；原點為掌心。 */
+export function OpenHand() {
+  return (
+    <g className="char-open-hand">
+      <Inked
+        d="M-3.4 3.2 C -4.2 0.4, -4.4 -3.4, -3.6 -5.6 C -3.2 -6.6, -2.2 -6.4, -2 -5.4 L-1.6 -3.4 L-1.2 -6.8 C -1 -7.8, 0.2 -7.8, 0.3 -6.8 L0.6 -3.4 L1.6 -6.2 C 2 -7.2, 3.2 -6.8, 3 -5.8 L2.4 -2.6 L4.2 -4 C 5 -4.6, 5.8 -3.8, 5.2 -3 L3.2 0.4 C 3 2.6, 2.2 3.8, 0 4 C -1.6 4.2, -2.8 4, -3.4 3.2 Z"
+        tone="paper"
+        weight="fine"
+      />
     </g>
   )
 }
@@ -119,11 +176,11 @@ export function Steam() {
   )
 }
 
-/** 地板線與椅子底下的影子。 */
-export function Floor() {
+/** 地板線與椅子底下的影子；`shadowX` 為椅子支柱的位置。 */
+export function Floor({ shadowX = 46 }: { shadowX?: number }) {
   return (
     <g className="char-floor">
-      <ellipse cx={46} cy={109.6} rx={20} ry={2.2} className="char-tone char-tone-soft" />
+      <ellipse cx={shadowX} cy={109.6} rx={20} ry={2.2} className="char-tone char-tone-soft" />
       <Ink d="M6 110.4 C 40 109.6, 96 111.2, 154 110" weight="fine" />
     </g>
   )

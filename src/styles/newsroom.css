@@ -75,3 +75,213 @@
   fill: var(--char-fill);
   opacity: 0.4;
 }
+
+/*
+ * 動畫只動 transform 與 opacity，不觸發重新排版。
+ * 關節旋轉用 transform-box: view-box，transform-origin 直接寫 viewBox 座標（肩膀、臀部的位置）；
+ * 小物件自轉用 fill-box 以自身中心為軸。
+ * --char-delay 由元件依工作階段 id 設定，錯開多張卡片的相位；同一張圖內再以 calc 錯開左右手等部件。
+ */
+
+/* 趕稿 */
+.char-lean {
+  transform-box: view-box;
+  transform-origin: 72px 80px;
+  animation: char-lean 0.9s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+@keyframes char-lean {
+  from {
+    transform: rotate(-1.2deg);
+  }
+  to {
+    transform: rotate(1.6deg);
+  }
+}
+
+.char-type-far,
+.char-type-near {
+  transform-box: view-box;
+  animation: char-type 0.24s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+.char-type-far {
+  transform-origin: 74px 57.4px;
+  animation-delay: calc(var(--char-delay, 0s) - 0.12s);
+}
+
+.char-type-near {
+  transform-origin: 78px 57.6px;
+}
+
+@keyframes char-type {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-2.6deg);
+  }
+}
+
+.char-speed > * {
+  animation: char-flicker 0.5s steps(2, jump-none) var(--char-delay, 0s) infinite;
+}
+
+.char-speed > :nth-child(2n) {
+  animation-delay: calc(var(--char-delay, 0s) - 0.25s);
+}
+
+.char-speed > :nth-child(3n) {
+  animation-delay: calc(var(--char-delay, 0s) - 0.4s);
+}
+
+@keyframes char-flicker {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.char-draft {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: char-draft 1.8s ease-out var(--char-delay, 0s) infinite;
+}
+
+.char-draft-late {
+  animation-delay: calc(var(--char-delay, 0s) - 0.9s);
+}
+
+@keyframes char-draft {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, -34px) rotate(28deg);
+  }
+}
+
+.char-lamp-glow {
+  fill: var(--char-fill);
+  animation: char-glow 1.4s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+@keyframes char-glow {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.3;
+  }
+}
+
+.char-progress-track,
+.char-progress-flow {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.char-progress-track {
+  stroke: var(--char-fill-2);
+  stroke-width: 1.6;
+}
+
+/* 亮段從左跑到右；只在軌道範圍內移動，不會畫出卡片外。 */
+.char-progress-flow {
+  stroke: var(--status-running);
+  stroke-width: 2.2;
+  animation: char-flow 1.6s linear var(--char-delay, 0s) infinite;
+}
+
+@keyframes char-flow {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  12%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(120px);
+  }
+}
+
+/* 等你拍板 */
+/* 上臂不動，前臂以手肘為軸左右擺，才看得出是在跟人打招呼。 */
+.char-wave {
+  transform-box: view-box;
+  transform-origin: 55.6px 54.4px;
+  animation: char-wave 0.5s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+@keyframes char-wave {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+.char-wave-marks > * {
+  animation: char-flicker 1s ease-in-out var(--char-delay, 0s) infinite;
+}
+
+.char-wave-marks > :nth-child(2) {
+  animation-delay: calc(var(--char-delay, 0s) - 0.2s);
+}
+
+/* 波紋放大時線寬不跟著縮放。 */
+.char-ripple {
+  fill: none;
+  stroke: var(--status-waiting);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: char-ripple 2s ease-out var(--char-delay, 0s) infinite;
+}
+
+.char-ripple-late {
+  animation-delay: calc(var(--char-delay, 0s) - 1s);
+}
+
+@keyframes char-ripple {
+  from {
+    opacity: 0.8;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.char-alert {
+  fill: var(--status-waiting);
+}
+
+.char-bubble {
+  animation: char-bounce 0.7s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+@keyframes char-bounce {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2.5px);
+  }
+}

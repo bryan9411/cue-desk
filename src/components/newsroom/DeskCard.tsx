@@ -83,7 +83,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
         className={cardClass(dragOver, dropRejection !== null)}
       >
         {node.status === "waiting" && <WaitingEdge className="inset-y-3" />}
-        <Character status={node.status} />
+        <Character status={node.status} seed={node.id} />
         <span className="flex items-center gap-2">
           <StatusLight status={node.status} size={12} />
           <span aria-hidden className="text-[12px] leading-4 text-muted">
