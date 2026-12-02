@@ -88,3 +88,30 @@
   1. 打包後的 App 在 macOS 26 點擊通知時收得到 `tap`（收不到則改用 5-2-02 的備案）。
   2. Claude Code 與 Gemini CLI 啟動的 Hook 程序是否繼承控制終端（燈號有亮即代表 `cue-notify` 取得了 tty）。
 - Claude 把結果記錄在本文件末尾「驗收紀錄」，失敗項目以新增的 `fix` Commit 修正。
+
+---
+
+## 驗收紀錄
+
+2026-12-02，macOS 26.6.2、iTerm2、Claude Code 2.1.332，以 `pnpm tauri build` 打包的 Cue.app 測試。Dock 徽章以 `lsappinfo info -only StatusLabel Cue` 讀取，前景程式以 `lsappinfo front` 讀取；提示音以系統 log 中 Cue 的 WebKit「Media Playback」紀錄判斷有播放，通知以 `usernoted` 的「Delivering」紀錄判斷已送達。測試分頁在 Cue 啟動前開好。
+
+| 項目 | 結果 | 依據 |
+|---|---|---|
+| 手動 `cue-notify waiting`：燈號 waiting、徽章加 1 | 通過（徽章） | 徽章由無變為 1 |
+| `waiting` 不響提示音、不跳通知、不搶焦點 | 通過 | 該秒無媒體播放與通知紀錄；前景維持 iTerm2 |
+| 手動 `cue-notify done`：響提示音、背景時跳通知 | 通過 | 同一秒有媒體播放紀錄，通知送達橫幅、鎖定畫面與通知中心；前景維持 iTerm2 |
+| Cue 未執行：1 秒內靜默結束 | 通過 | exit 0，stdout、stderr 皆 0 位元組，耗時約 0 秒 |
+| `kill -STOP` 時 1 秒內逾時、不卡住 | 通過 | 三次皆 exit 0、無輸出，耗時 1.01–1.02 秒 |
+| Claude Code：送出提示 → `running` | 通過 | 送出後徽章歸零 |
+| Claude Code：權限詢問 → 即時 `waiting` | 通過 | 權限詢問出現的同一秒徽章變為 1 |
+| Claude Code：完成 → `done` | 通過 | 回應結束後徽章歸零，同時有媒體播放與通知送達紀錄 |
+| Claude Code：需要輸入的對話框（elicitation） | 未測 | 需要會發出 elicitation 的 MCP 伺服器 |
+| Gemini CLI 三種狀態 | 未測 | 本機未安裝 Gemini CLI |
+| Hook 程序取得 tty（Claude Code） | 通過 | 燈號隨 Hook 變化即代表 `cue-notify` 取得 tty |
+| 點擊通知收到 `tap`、iTerm2 切到該窗格 | 通過 | 點擊前前景為 Finder、iTerm2 最前面是另一個視窗；`NotificationCenter` 記錄點擊後，Cue 隨即清除該通知，約 1 秒後 iTerm2 帶到前景、最前面切到測試分頁（同一 tty）。不需要備案 |
+| 燈號顏色、提示音實際聽到 | 待使用者確認 | 只能從徽章與 log 間接判斷 |
+| `pnpm verify` | 通過 | |
+
+觀察事項（不在驗收條件內）：
+- `kill -STOP` 期間送出的訊息，三次中有一次在 Cue 恢復後沒有生效，另兩次與以 Python 直接送出的訊息都在恢復後正常套用；伺服器端在恢復後會讀取積壓的連線。
+- Claude Code 核准權限後到回應結束前沒有 Hook 回報 `running`，這段期間燈號維持 `waiting`，直到 `Stop` 轉為 `done`。
