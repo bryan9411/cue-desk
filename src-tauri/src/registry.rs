@@ -64,6 +64,16 @@ pub struct StatusUpdate {
     pub status: Status,
     /// 這次變動後的狀態版本號；前端以此判斷它和快照誰比較新。
     pub revision: u64,
+    /// 變動前的狀態；只供 Rust 端判斷狀態轉變，不送給前端。
+    #[serde(skip)]
+    pub previous: Status,
+}
+
+impl StatusUpdate {
+    /// 這次是否由其他狀態轉為 `Done`；同一工作階段重複回報 `Done` 不算。
+    pub fn became_done(&self) -> bool {
+        self.status == Status::Done && self.previous != Status::Done
+    }
 }
 
 impl SessionNode {
@@ -235,6 +245,7 @@ impl Registry {
         let revision = self.status_revision + 1;
         let mut updates = Vec::new();
         for node in self.nodes.iter_mut().filter(|n| n.alive && n.tty == tty) {
+            let previous = node.status;
             node.status = status;
             if extra.cli_session_id.is_some() {
                 node.hook.cli_session_id.clone_from(&extra.cli_session_id);
@@ -242,7 +253,7 @@ impl Registry {
             if extra.transcript_path.is_some() {
                 node.hook.transcript_path.clone_from(&extra.transcript_path);
             }
-            updates.push(StatusUpdate { session_id: node.id.clone(), status, revision });
+            updates.push(StatusUpdate { session_id: node.id.clone(), status, revision, previous });
         }
         if !updates.is_empty() {
             self.status_revision = revision;
@@ -255,7 +266,12 @@ impl Registry {
         let node = self.nodes.iter_mut().find(|n| n.id == id && n.status == Status::Done)?;
         node.status = Status::Idle;
         self.status_revision += 1;
-        Some(StatusUpdate { session_id: node.id.clone(), status: Status::Idle, revision: self.status_revision })
+        Some(StatusUpdate {
+            session_id: node.id.clone(),
+            status: Status::Idle,
+            revision: self.status_revision,
+            previous: Status::Done,
+        })
     }
 
     /// 依工作區根目錄重算所有節點的歸屬。已結束的節點以最後 cwd 歸屬，
@@ -771,7 +787,12 @@ mod tests {
         let updates = reg.set_status_by_tty("ttys001", Status::Waiting, extra(Some("s1"), Some("/t/a.jsonl")));
         assert_eq!(
             updates,
-            vec![StatusUpdate { session_id: "iterm2:A".into(), status: Status::Waiting, revision: 1 }]
+            vec![StatusUpdate {
+                session_id: "iterm2:A".into(),
+                status: Status::Waiting,
+                revision: 1,
+                previous: Status::Idle
+            }]
         );
         let a = node(&reg, "iterm2:A");
         assert_eq!(a.status, Status::Waiting);
@@ -781,6 +802,23 @@ mod tests {
         // 沒帶附帶欄位的訊息不清掉先前的值。
         reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
         assert_eq!(node(&reg, "iterm2:A").hook, extra(Some("s1"), Some("/t/a.jsonl")));
+    }
+
+    #[test]
+    fn only_a_transition_into_done_counts_as_became_done() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+
+        let waiting = reg.set_status_by_tty("ttys001", Status::Waiting, HookExtra::default());
+        assert!(!waiting[0].became_done());
+        let done = reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert_eq!(done[0].previous, Status::Waiting);
+        assert!(done[0].became_done());
+        let repeated = reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert!(!repeated[0].became_done(), "重複回報 Done 不算轉變");
+        assert!(!reg.acknowledge_done("iterm2:A").unwrap().became_done());
     }
 
     #[test]
@@ -848,7 +886,12 @@ mod tests {
         reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
         assert_eq!(
             reg.acknowledge_done("iterm2:A"),
-            Some(StatusUpdate { session_id: "iterm2:A".into(), status: Status::Idle, revision: 3 })
+            Some(StatusUpdate {
+                session_id: "iterm2:A".into(),
+                status: Status::Idle,
+                revision: 3,
+                previous: Status::Done
+            })
         );
         assert_eq!(node(&reg, "iterm2:A").status, Status::Idle);
         assert_eq!(reg.acknowledge_done("iterm2:NOPE"), None);

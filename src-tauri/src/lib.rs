@@ -11,6 +11,7 @@ pub mod hook;
 pub mod layout;
 pub mod menu;
 pub mod model;
+pub mod notify;
 pub mod osascript;
 pub mod process;
 pub mod registry;
@@ -35,6 +36,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState::load())
         .manage(WindowTracker::default())
         .manage(PrefsTracker::default())
@@ -105,6 +107,7 @@ pub fn run() {
             });
             appearance::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
+            notify::init(app.handle());
             hook::install_script::install();
             hook::start(app.handle().clone());
             Ok(())

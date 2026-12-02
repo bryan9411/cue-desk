@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::config::cue_dir;
+use crate::notify;
 use crate::registry::StatusUpdate;
 use crate::state::{lock, AppState};
 
@@ -69,4 +70,5 @@ fn apply(app: &AppHandle, update: HookUpdate) {
     for u in &updates {
         emit_status(app, u);
     }
+    notify::notify_done(app, &updates);
 }
