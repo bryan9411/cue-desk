@@ -74,3 +74,21 @@
     - 節點尚不存在時暫存事件；下一份快照套用後，只補上版本號比快照新且節點存在的事件，其餘丟棄。
     - 套用快照時，節點已套用過比快照新的事件就保留目前狀態，不被舊快照蓋掉。
 - **驗證**：`cargo test`：版本號遞增、切換後端後不歸零、快照帶出版本號；Vitest：舊事件忽略、舊快照不蓋掉較新的事件狀態、初始快照前的事件在快照後補上、比快照舊的暫存事件丟棄。
+
+### 5-1-05a fix: iTerm2 分頁關閉後直接移除節點
+- **UI**：否
+- **預計檔案**（4）：`src-tauri/src/registry.rs`、`src-tauri/src/discovery.rs`、`docs/PROMPT.md`、`docs/slices/slice-5-1.md`
+- **背景**：實機驗收時，已關閉的節點留在清單上像殘留，點擊又會重新開一個終端機，不直覺。使用者決定改成「關掉就消失」。
+- **實作重點**：
+  - `Registry::merge`：本輪沒探索到的節點直接移除（不再標為 `Exited` 保留），並以 `config.forget_node` 刪掉它的自訂名稱等紀錄；有刪到紀錄時 `config_changed` 為真。
+  - 終端機未執行（探索結果為空）時所有節點一併移除；探索失敗時照舊不合併。
+  - 同步更新 `docs/PROMPT.md`「生命週期」：關閉即移除；iTerm2 重新啟動後舊節點一併移除，新探索到的依歸屬規則認領。
+  - `exited` 狀態型別、主題的已關閉配色先保留不動。
+- **驗證**：`cargo test`：分頁消失的節點被移除且設定檔紀錄刪除、終端機未執行時清空、仍存在的節點不受影響；實機在 iTerm2 關掉分頁約 2 秒內從 Cue 消失。
+
+### 5-1-05b refactor: 移除已關閉節點的重新開啟與移除
+- **UI**：否（只刪除不會再出現的畫面分支）
+- **預計檔案**（約 7）：`src-tauri/src/commands.rs`、`src-tauri/src/lib.rs`、`src-tauri/src/error.rs`、`src/ipc/api.ts`、`src/components/sidebar/SessionNode.tsx`、`src/components/newsroom/DeskCard.tsx`、相關測試
+- **實作重點**：刪除 `reopen_session`、`remove_node` 指令與其輔助函式、前端對應的 API 包裝、已關閉節點的右鍵選單、淡化樣式與點擊重新開啟；不再使用的錯誤代碼一併移除。
+- **驗證**：`pnpm verify`。
+

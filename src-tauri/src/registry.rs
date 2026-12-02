@@ -1,10 +1,9 @@
 //! 節點登錄：合併每輪探索結果，管理節點生命週期並回寫設定檔的節點資訊。
 //!
 //! - 節點身分一律用 [`SessionKey`]；視窗序號、分頁序號只用於位置提示。
-//! - 消失的節點標為 `Exited` 並保留，直到使用者移除。iTerm2 重啟後所有 `unique ID`
-//!   都會改變，舊節點因此全部變成 `Exited`，新節點依歸屬規則重新認領，不做跨 ID 的猜測對應。
-//! - `Running`／`Waiting`／`Done` 只由 Hook 設定；合併只會在工作階段消失時改為 `Exited`，
-//!   聚焦時 `Done` 回到 `Idle`。
+//! - 消失的節點（使用者在終端機關掉）直接移除，連同設定檔裡的名稱等紀錄。iTerm2 重啟後
+//!   所有 `unique ID` 都會改變，舊節點因此全部移除，新節點依歸屬規則重新認領，不做跨 ID 的猜測對應。
+//! - `Running`／`Waiting`／`Done` 只由 Hook 設定，合併不改變存活節點的狀態；聚焦時 `Done` 回到 `Idle`。
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -130,7 +129,7 @@ impl Registry {
     ///
     /// - `foregrounds`：以 tty 為鍵的前景程式（[`crate::process::foreground_by_tty`]）。
     /// - `cwds`：以前景程式 pid 為鍵的工作目錄（[`crate::process::cwds`]）。
-    /// - 終端機未執行時傳入空的 `discovered`，所有存活節點即標為 `Exited`。
+    /// - 本輪沒探索到的節點直接移除；終端機未執行時傳入空的 `discovered`，所有節點都會移除。
     ///
     /// 前景程式暫時查不到（`ps` 取樣競態）時沿用既有類型；cwd 暫時取不到時沿用既有 cwd，
     /// 新節點則歸為未歸類，下一輪再補。
@@ -168,11 +167,6 @@ impl Registry {
                 node.window_id = d.window_id;
                 node.window_index = d.window_index;
                 node.tab_index = d.tab_index;
-                if !node.alive {
-                    // 同一身分再次出現（例如探索暫時失敗後恢復），視為新的閒置工作階段。
-                    node.alive = true;
-                    node.status = Status::Idle;
-                }
             } else {
                 let id = d.key.as_id();
                 let kind = fg
@@ -200,11 +194,15 @@ impl Registry {
             }
         }
 
-        for node in self.nodes.iter_mut().filter(|n| n.alive && !seen.contains(&n.key)) {
-            node.alive = false;
-            node.status = Status::Exited;
-            node.hook = HookExtra::default();
-        }
+        // 關掉的工作階段不保留：身分不會再出現，留下的名稱也用不到。
+        let mut forgot = false;
+        self.nodes.retain(|n| {
+            let open = seen.contains(&n.key);
+            if !open {
+                forgot |= config.forget_node(&n.id);
+            }
+            open
+        });
 
         // 歸屬、標籤與名稱每輪重算。
         self.reattribute(roots);
@@ -222,13 +220,13 @@ impl Registry {
             self.nodes.iter().filter(|n| n.alive).map(|n| n.window_id).collect();
         self.focus_history.retain(|w, _| open_windows.contains(w));
 
-        let config_changed = sync_config(&self.nodes, config);
+        let config_changed = sync_config(&self.nodes, config) | forgot;
         MergeOutcome { nodes_changed: self.nodes != before, config_changed }
     }
 
     /// 套用 Hook 回報的狀態到 tty 相符的存活節點（`tty` 須已正規化），回傳要送給前端的更新。
     ///
-    /// 找不到節點、或狀態為只能由探索設定的 `Exited` 時不做任何事。同一 tty 理論上只有一個節點，
+    /// 找不到節點、或狀態為 `Exited`（Hook 不能把工作階段標為已關閉）時不做任何事。同一 tty 理論上只有一個節點，
     /// 若有多個則全部更新。附帶欄位只覆蓋有值的部分。
     pub fn set_status_by_tty(&mut self, tty: &str, status: Status, extra: HookExtra) -> Vec<StatusUpdate> {
         if status == Status::Exited {
@@ -485,26 +483,46 @@ mod tests {
     }
 
     #[test]
-    fn vanished_node_becomes_exited_and_is_kept() {
+    fn vanished_node_is_removed_with_its_config_record() {
         let mut reg = Registry::new();
         let mut cfg = config();
         let procs = Procs::default()
             .with("ttys001", 11, SessionKind::Claude, Some(WS_A))
             .with("ttys002", 12, SessionKind::Zsh, Some(WS_A));
         merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys002", 1, 2)], &procs);
+        cfg.nodes.get_mut("iterm2:A").unwrap().label = Some("前端".into());
+        cfg.ignored = vec!["iterm2:A".into()];
+        reg.record_focus(101);
 
         let out = merge(&mut reg, &mut cfg, &[iterm("B", "ttys002", 1, 1)], &procs);
         assert!(out.nodes_changed);
-        let a = node(&reg, "iterm2:A");
-        assert_eq!(a.status, Status::Exited);
-        assert!(!a.alive);
-        assert_eq!(a.workspace_id.as_deref(), Some("a"));
-        assert_eq!(a.location_hint, "視窗 1 · 分頁 1");
-        assert_eq!(reg.nodes().len(), 2);
+        assert!(out.config_changed);
+        assert!(reg.get("iterm2:A").is_none());
+        assert!(!cfg.nodes.contains_key("iterm2:A"), "名稱一併刪除");
+        assert!(cfg.ignored.is_empty());
+        assert_eq!(node(&reg, "iterm2:B").location_hint, "視窗 1 · 分頁 1");
+        assert!(reg.focus_history().contains_key(&101), "視窗仍有其他分頁時保留聚焦紀錄");
     }
 
     #[test]
-    fn hook_statuses_are_preserved_until_exit() {
+    fn terminal_not_running_removes_every_node() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default()
+            .with("ttys001", 11, SessionKind::Claude, Some(WS_A))
+            .with("ttys002", 12, SessionKind::Zsh, Some(WS_B));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys002", 2, 1)], &procs);
+        reg.record_focus(101);
+
+        let out = merge(&mut reg, &mut cfg, &[], &procs);
+        assert!(out.nodes_changed);
+        assert!(reg.nodes().is_empty());
+        assert!(cfg.nodes.is_empty());
+        assert!(reg.focus_history().is_empty());
+    }
+
+    #[test]
+    fn hook_statuses_survive_discovery_rounds() {
         let mut reg = Registry::new();
         let mut cfg = config();
         let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
@@ -517,27 +535,10 @@ mod tests {
             assert!(!out.nodes_changed);
             assert_eq!(reg.nodes[0].status, status);
         }
-
-        merge(&mut reg, &mut cfg, &[], &procs);
-        assert_eq!(reg.nodes[0].status, Status::Exited);
     }
 
     #[test]
-    fn reappearing_exited_node_becomes_idle() {
-        let mut reg = Registry::new();
-        let mut cfg = config();
-        let procs = Procs::default().with("ttys001", 11, SessionKind::Zsh, Some(WS_A));
-        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
-        merge(&mut reg, &mut cfg, &[], &procs);
-        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
-
-        let a = node(&reg, "iterm2:A");
-        assert!(a.alive);
-        assert_eq!(a.status, Status::Idle);
-    }
-
-    #[test]
-    fn iterm2_restart_exits_all_and_claims_new_ids() {
+    fn iterm2_restart_removes_old_nodes_and_claims_new_ids() {
         let mut reg = Registry::new();
         let mut cfg = config();
         cfg.nodes.insert("iterm2:OLD1".into(), NodeMeta { label: Some("前端".into()), ..NodeMeta::default() });
@@ -552,16 +553,16 @@ mod tests {
             .with("ttys002", 32, SessionKind::Zsh, Some(WS_B));
         merge(&mut reg, &mut cfg, &[iterm("NEW1", "ttys001", 1, 1), iterm("NEW2", "ttys002", 1, 2)], &after);
 
-        assert_eq!(reg.nodes().len(), 4);
+        assert_eq!(reg.nodes().len(), 2);
         for old in ["iterm2:OLD1", "iterm2:OLD2"] {
-            assert_eq!(node(&reg, old).status, Status::Exited);
+            assert!(reg.get(old).is_none());
+            assert!(!cfg.nodes.contains_key(old));
         }
         let new1 = node(&reg, "iterm2:NEW1");
         assert_eq!(new1.status, Status::Idle);
         assert_eq!(new1.workspace_id.as_deref(), Some("a"));
         assert_eq!(new1.label, None, "標籤不跨 ID 沿用");
         assert_eq!(node(&reg, "iterm2:NEW2").workspace_id.as_deref(), Some("b"));
-        assert_eq!(node(&reg, "iterm2:OLD1").label.as_deref(), Some("前端"));
     }
 
     #[test]
@@ -692,13 +693,6 @@ mod tests {
         assert!(!cfg.nodes.contains_key("iterm2:GONE"));
         assert!(cfg.nodes.contains_key("iterm2:NAMED"));
         assert!(cfg.nodes.contains_key("iterm2:A"));
-
-        // 已結束但仍在登錄中的節點保留紀錄；移除後才清掉
-        merge(&mut reg, &mut cfg, &[], &procs);
-        assert!(cfg.nodes.contains_key("iterm2:A"));
-        assert!(reg.remove("iterm2:A"));
-        assert!(merge(&mut reg, &mut cfg, &[], &procs).config_changed);
-        assert!(!cfg.nodes.contains_key("iterm2:A"));
     }
 
     #[test]
@@ -710,22 +704,9 @@ mod tests {
 
         assert!(!reg.remove("iterm2:A"));
         assert!(!reg.remove("iterm2:NOPE"));
-        merge(&mut reg, &mut cfg, &[], &procs);
+        reg.nodes[0].alive = false;
         assert!(reg.remove("iterm2:A"));
         assert!(reg.nodes().is_empty());
-    }
-
-    #[test]
-    fn removed_workspace_unattributes_exited_nodes() {
-        let mut reg = Registry::new();
-        let mut cfg = config();
-        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
-        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
-        merge(&mut reg, &mut cfg, &[], &procs);
-
-        cfg.workspaces.retain(|w| w.id != "a");
-        merge(&mut reg, &mut cfg, &[], &procs);
-        assert_eq!(node(&reg, "iterm2:A").workspace_id, None);
     }
 
     #[test]
@@ -738,10 +719,7 @@ mod tests {
         assert!(merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs).config_changed);
         assert_eq!(cfg.ignored, ["iterm2:A"]);
 
-        // 已結束但仍在登錄中時保留；移除節點後才清掉
-        merge(&mut reg, &mut cfg, &[], &procs);
-        assert_eq!(cfg.ignored, ["iterm2:A"]);
-        assert!(reg.remove("iterm2:A"));
+        // 工作階段關掉後一併清掉
         assert!(merge(&mut reg, &mut cfg, &[], &procs).config_changed);
         assert!(cfg.ignored.is_empty());
     }
@@ -841,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn hook_status_for_unknown_tty_or_exited_node_is_dropped() {
+    fn hook_status_for_unknown_tty_or_closed_session_is_dropped() {
         let mut reg = Registry::new();
         let mut cfg = config();
         let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
@@ -852,9 +830,7 @@ mod tests {
 
         merge(&mut reg, &mut cfg, &[], &procs);
         assert!(reg.set_status_by_tty("ttys001", Status::Waiting, HookExtra::default()).is_empty());
-        let a = node(&reg, "iterm2:A");
-        assert_eq!(a.status, Status::Exited);
-        assert_eq!(a.hook, HookExtra::default());
+        assert!(reg.nodes().is_empty());
     }
 
     #[test]
@@ -928,7 +904,7 @@ mod tests {
         let mut cfg = config();
         let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
         merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
-        reg.record_focus(1);
+        reg.record_focus(101);
         reg.set_status_by_tty("ttys001", Status::Running, HookExtra::default());
 
         reg.clear();
