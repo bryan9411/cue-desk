@@ -1,5 +1,5 @@
 import { openPrefs, setSoundEnabled } from "../../ipc/api"
-import { useCue } from "../../store/useCue"
+import { selectSoundEnabled, useCue } from "../../store/useCue"
 import type { BackendInfo } from "../../types"
 import { Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
 
@@ -53,7 +53,7 @@ function TerminalStatus() {
 
 /** 音效開關：label 固定，以 `aria-pressed` 表達開或關。 */
 function SoundToggle() {
-  const soundEnabled = useCue((s) => s.uiPrefs?.soundEnabled ?? true)
+  const soundEnabled = useCue(selectSoundEnabled)
   const loaded = useCue((s) => s.uiPrefs !== null)
   const setUiPrefs = useCue((s) => s.setUiPrefs)
   const reportError = useCue((s) => s.reportError)

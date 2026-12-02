@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { playDoneChime, unlockAudioOnFirstInteraction } from "./audio/chime"
 import { CommandPalette } from "./components/CommandPalette"
 import { CreateSessionModal } from "./components/CreateSessionModal"
 import { FirstRunCard } from "./components/FirstRunCard"
@@ -8,17 +9,23 @@ import { TitleBar } from "./components/shell/TitleBar"
 import { useNativeMenu } from "./hooks/useNativeMenu"
 import { getThemePrefs } from "./ipc/api"
 import { onBranchChanged, onStatusUpdate, subscribeSnapshots, subscribeUiPrefs } from "./ipc/events"
-import { useCue } from "./store/useCue"
+import { selectSoundEnabled, useCue } from "./store/useCue"
+import type { StatusUpdate } from "./types"
+
+/** 套用狀態事件；轉為 `done` 且音效開啟時播放提示音。`waiting` 只亮燈，不出聲打擾當下的操作。 */
+function applyStatusAndChime(update: StatusUpdate) {
+  const transition = useCue.getState().applyStatusUpdate(update)
+  if (transition?.to === "done" && selectSoundEnabled(useCue.getState())) playDoneChime()
+}
 
 function App() {
   useNativeMenu()
   useEffect(() => {
-    const { applySnapshot, applyStatusUpdate, applyBranchUpdate, setLastError, setUiPrefs, reportError } =
-      useCue.getState()
+    const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
     // 偏好設定視窗修改開關時，主視窗經由事件即時更新。
     const stopUiPrefs = subscribeUiPrefs(setUiPrefs, reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
-    const stopStatuses = onStatusUpdate(applyStatusUpdate)
+    const stopStatuses = onStatusUpdate(applyStatusAndChime)
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {
       stopUiPrefs()
@@ -27,6 +34,7 @@ function App() {
       stopBranches()
     }
   }, [])
+  useEffect(unlockAudioOnFirstInteraction, [])
   const [showFirstRunCard, setShowFirstRunCard] = useState(false)
   useEffect(() => {
     let cancelled = false

@@ -203,6 +203,14 @@ describe("applyStatusUpdate", () => {
     applySnap(0, node("a", "w", 1, 1), node("b", "w", 1, 2))
   })
 
+  it("回傳這次的狀態轉變；沒有改變時回傳 null", () => {
+    const { applyStatusUpdate } = useCue.getState()
+    expect(applyStatusUpdate(update("a", "done", 1))).toEqual({ sessionId: "a", from: "idle", to: "done" })
+    expect(applyStatusUpdate(update("a", "done", 2))).toBeNull()
+    expect(applyStatusUpdate(update("a", "running", 1))).toBeNull()
+    expect(applyStatusUpdate(update("missing", "done", 3))).toBeNull()
+  })
+
   it("更新節點狀態並記錄前一個狀態", () => {
     apply("a", "running", 1)
     apply("a", "waiting", 2)

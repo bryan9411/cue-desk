@@ -50,6 +50,13 @@ export interface StatusSync {
 
 const EMPTY_STATUS_SYNC: StatusSync = { snapshotRevision: 0, nodeRevisions: {}, pending: [] }
 
+/** 一次由狀態事件造成的狀態轉變。 */
+export interface StatusTransition {
+  sessionId: string
+  from: Status
+  to: Status
+}
+
 // 所有 session 狀態更新只經由 applySnapshot() 與 applyStatusUpdate()，不要在別處直接改 sessions。
 export interface CueState {
   /** 依設定檔順序的工作區。 */
@@ -93,9 +100,9 @@ export interface CueState {
   applySnapshot: (snapshot: Snapshot) => void
   /**
    * 套用單一工作階段的狀態變動並記錄前一個狀態。比已套用的快照或事件舊時忽略；
-   * 節點還不存在時暫存到下一份快照。
+   * 節點還不存在時暫存到下一份快照。回傳這次造成的狀態轉變；狀態沒變、被忽略或暫存時為 `null`。
    */
-  applyStatusUpdate: (update: StatusUpdate) => void
+  applyStatusUpdate: (update: StatusUpdate) => StatusTransition | null
   /** 套用單一工作區的分支變動；工作區不存在或值相同時不改變狀態。 */
   applyBranchUpdate: (change: BranchChange) => void
   setLastError: (error: CueError | null) => void
@@ -119,7 +126,7 @@ export interface CueState {
   noteSessionFocused: (id: string) => void
 }
 
-export const useCue = create<CueState>()((set) => ({
+export const useCue = create<CueState>()((set, get) => ({
   workspaces: [],
   sessions: {},
   unclassified: [],
@@ -146,7 +153,13 @@ export const useCue = create<CueState>()((set) => ({
       backend: snapshot.backend,
       preferredOpenMode: snapshot.preferredOpenMode,
     })),
-  applyStatusUpdate: (update) => set((state) => withStatusUpdate(state, update)),
+  applyStatusUpdate: (update) => {
+    const before = get().sessions[update.sessionId]?.status
+    set((state) => withStatusUpdate(state, update))
+    const after = get().sessions[update.sessionId]?.status
+    if (before === undefined || after === undefined || before === after) return null
+    return { sessionId: update.sessionId, from: before, to: after }
+  },
   applyBranchUpdate: ({ workspaceId, branch, detached }) =>
     set((state) => {
       const index = state.workspaces.findIndex((w) => w.id === workspaceId)
@@ -305,6 +318,9 @@ export const selectWorkspaceGroups = (s: CueState): WorkspaceGroup[] => groupMem
 
 /** 目前後端支援的操作；尚未取得快照前為 `null`。 */
 export const selectCapabilities = (s: CueState): Capabilities | null => s.backend?.capabilities ?? null
+
+/** 音效總開關；尚未從後端取得前視為開啟（與後端預設相同）。 */
+export const selectSoundEnabled = (s: CueState): boolean => s.uiPrefs?.soundEnabled ?? true
 
 /** 「未歸類」區的節點。 */
 export const selectUnclassified = (s: CueState): SessionNode[] => unclassifiedMemo(s.unclassified, s.sessions)

@@ -137,7 +137,7 @@
   - [x] 5-1-05a fix: iTerm2 分頁關閉後直接移除節點
   - [x] 5-1-05b refactor: 移除已關閉節點的重新開啟與移除
 - [ ] **slice-5-2 提示與通知** → `docs/slices/slice-5-2.md`
-  - [ ] 5-2-01 feat: Web Audio 雙頻提示音
+  - [x] 5-2-01 feat: Web Audio 雙頻提示音
   - [ ] 5-2-02 feat: macOS 原生通知與點擊聚焦
   - [ ] 5-2-03 feat: Dock 待決數量徽章
   - [ ] 5-2-04 docs: Claude Code 與 Gemini CLI Hook 設定範例
