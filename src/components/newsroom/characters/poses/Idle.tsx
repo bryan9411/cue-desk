@@ -1,6 +1,9 @@
 import { Chair, Desk, Floor, Hand, Head, Inked, Lamp, Laptop, Limb, Mug, Steam, WallProof } from "../parts"
 
-/** 小憩：靠在後仰的椅背上，雙眼瞇起，手捧陶杯，杯口冒著熱氣。 */
+/**
+ * 小憩：靠在後仰的椅背上，雙眼瞇起，手捧陶杯，杯口冒著熱氣。
+ * 上半身隨呼吸起伏，每隔幾秒舉杯到嘴邊啜一口；舉杯時熱氣先散掉，放下後再冒出來。
+ */
 export function IdlePose() {
   return (
     <>
@@ -23,27 +26,35 @@ export function IdlePose() {
         <g className="char-shoe-near">
           <Inked d="M71.6 104.2 C 72 102, 80.2 102.4, 82.2 106.4 L82.4 109.4 L71 109.4 Z" tone="ink" weight="fine" />
         </g>
-        <Limb className="char-arm-far" d="M33 58 Q 37 76, 55 77" tone="main" width={4.6} />
-        <Hand className="char-hand-far" x={56} y={77} />
-        <g className="char-torso">
-          <Inked d="M30.6 45 L31.2 53.4 L36.6 53.2 L36.2 45 Z" tone="paper" weight="fine" />
-          <Inked
-            d="M28.6 53 C 33 50.4, 39 50.4, 42 53.4 C 46 58, 48.6 66, 50.2 78.6 C 45 81.6, 38 82.2, 34 80.2 C 31 71, 29.2 62, 28.6 53 Z"
-            tone="main"
-          />
-          <path d="M29.6 53.6 C 33 56, 37.4 56, 40.6 53.2" className="char-ink char-ink-fine" />
+        <g className="char-breathe">
+          <Limb className="char-arm-far" d="M33 58 Q 37 76, 55 77" tone="main" width={4.6} />
+          <Hand className="char-hand-far" x={56} y={77} />
+          <g className="char-torso">
+            <Inked d="M30.6 45 L31.2 53.4 L36.6 53.2 L36.2 45 Z" tone="paper" weight="fine" />
+            <Inked
+              d="M28.6 53 C 33 50.4, 39 50.4, 42 53.4 C 46 58, 48.6 66, 50.2 78.6 C 45 81.6, 38 82.2, 34 80.2 C 31 71, 29.2 62, 28.6 53 Z"
+              tone="main"
+            />
+            <path d="M29.6 53.6 C 33 56, 37.4 56, 40.6 53.2" className="char-ink char-ink-fine" />
+          </g>
+          <g transform="translate(33 38) rotate(-6)">
+            <g className="char-sip-head">
+              <Head expression="calm" />
+            </g>
+          </g>
+          <g className="char-steam-fade">
+            <g transform="translate(51.5 47)">
+              <Steam />
+            </g>
+          </g>
+          <g className="char-sip">
+            <g transform="translate(47 47.6)">
+              <Mug />
+            </g>
+            <Limb className="char-arm-near" d="M37 57 Q 44 74, 47.4 55" tone="main" width={4.8} />
+            <Hand className="char-hand-near" x={47.6} y={54.2} />
+          </g>
         </g>
-        <g transform="translate(33 38) rotate(-6)">
-          <Head expression="calm" />
-        </g>
-        <g transform="translate(47 47.6)">
-          <Mug />
-        </g>
-        <g transform="translate(51.5 47)">
-          <Steam />
-        </g>
-        <Limb className="char-arm-near" d="M37 57 Q 44 74, 47.4 55" tone="main" width={4.8} />
-        <Hand className="char-hand-near" x={47.6} y={54.2} />
       </g>
     </>
   )

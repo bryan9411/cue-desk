@@ -105,10 +105,19 @@ export function Head({ expression }: { expression: Expression }) {
   )
 }
 
-export type FrontExpression = "eager"
+export type FrontExpression = "eager" | "joyful"
 
 /** 正面的五官；原點為頭部中心。 */
 const FRONT_FACES: Record<FrontExpression, ReactNode> = {
+  // 雙眼彎成向上拱的月牙、嘴大大張開笑。眼睛比 eager 略低，避開左側斜瀏海。
+  joyful: (
+    <>
+      <ellipse cx={-6.2} cy={3.6} rx={2} ry={1.2} className="char-blush" />
+      <ellipse cx={6.2} cy={3.6} rx={2} ry={1.2} className="char-blush" />
+      <Ink d="M-5.6 0.8 C -4.8 -1.6, -2.6 -1.6, -1.8 0.8 M1.8 0.8 C 2.6 -1.6, 4.8 -1.6, 5.6 0.8" weight="fine" />
+      <path d="M-3.2 3.6 C -2.6 7.8, 2.6 7.8, 3.2 3.6 Z" className="char-tone-ink" />
+    </>
+  ),
   // 眉毛上揚、雙眼睜大看著你，嘴張成小圓。
   eager: (
     <>

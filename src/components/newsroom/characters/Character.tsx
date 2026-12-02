@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactElement } from "react"
 import type { Status } from "../../../types"
 import "../../../styles/newsroom.css"
+import { DonePose } from "./poses/Done"
+import { ExitedPose } from "./poses/Exited"
 import { IdlePose } from "./poses/Idle"
 import { RunningPose } from "./poses/Running"
 import { WaitingPose } from "./poses/Waiting"
@@ -10,14 +12,12 @@ interface PoseDef {
   label: string
 }
 
-const IDLE: PoseDef = { render: IdlePose, label: "編輯靠在椅背上喝咖啡" }
-
 const POSES: Record<Status, PoseDef> = {
-  idle: IDLE,
+  idle: { render: IdlePose, label: "編輯靠在椅背上喝咖啡" },
   running: { render: RunningPose, label: "編輯前傾在筆電前趕稿" },
   waiting: { render: WaitingPose, label: "編輯高舉手臂揮動，等你回應" },
-  done: IDLE,
-  exited: IDLE,
+  done: { render: DonePose, label: "編輯站起來高舉雙手歡呼" },
+  exited: { render: ExitedPose, label: "座位空著，筆電已闔上" },
 }
 
 /**

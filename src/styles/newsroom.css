@@ -285,3 +285,285 @@
     transform: translateY(-2.5px);
   }
 }
+
+/* 大功告成 */
+/* 起跳前先微蹲，落地後停一拍再跳，才不像彈簧一樣上下抖。 */
+.char-jump {
+  animation: char-jump 1s ease-in-out var(--char-delay, 0s) infinite;
+}
+
+@keyframes char-jump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  12% {
+    transform: translateY(1.2px);
+  }
+  42% {
+    transform: translateY(-7px);
+  }
+  70% {
+    transform: translateY(0);
+  }
+}
+
+/* 人離地越高，腳下的影子越小。 */
+.char-jump-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: char-jump-shadow 1s ease-in-out var(--char-delay, 0s) infinite;
+}
+
+@keyframes char-jump-shadow {
+  0%,
+  70%,
+  100% {
+    transform: translate(1.1px, 0.9px) scale(1);
+  }
+  42% {
+    transform: translate(1.1px, 0.9px) scale(0.6);
+  }
+}
+
+/* 雙臂以肩膀為軸，跟著跳躍的節奏往外揮。 */
+.char-cheer-far,
+.char-cheer-near {
+  transform-box: view-box;
+  animation: char-cheer-far 0.5s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+.char-cheer-far {
+  transform-origin: 58.6px 50px;
+}
+
+.char-cheer-near {
+  transform-origin: 73.4px 50px;
+  animation-name: char-cheer-near;
+}
+
+@keyframes char-cheer-far {
+  from {
+    transform: rotate(6deg);
+  }
+  to {
+    transform: rotate(-8deg);
+  }
+}
+
+@keyframes char-cheer-near {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+
+/* --char-order 由元件依序設定，讓每顆星芒、每片紙花錯開出場。 */
+.char-sparkle {
+  fill: var(--status-done);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: char-twinkle 1.4s ease-in-out calc(var(--char-delay, 0s) - var(--char-order, 0) * 0.35s) infinite;
+}
+
+@keyframes char-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+
+.char-confetti {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: char-confetti 2.4s ease-out calc(var(--char-delay, 0s) - var(--char-order, 0) * 0.4s) infinite;
+}
+
+.char-confetti-chip {
+  stroke: none;
+}
+
+.char-confetti-ribbon {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.char-confetti-chip.char-confetti-done {
+  fill: var(--status-done);
+}
+
+.char-confetti-chip.char-confetti-accent {
+  fill: var(--char-fill);
+}
+
+.char-confetti-ribbon.char-confetti-done {
+  stroke: var(--status-done);
+}
+
+.char-confetti-ribbon.char-confetti-accent {
+  stroke: var(--char-fill);
+}
+
+/* 單數片往左飄、雙數片往右飄，一邊上升一邊翻轉淡出。 */
+.char-confetti-group > :nth-child(odd) > .char-confetti {
+  animation-name: char-confetti-left;
+}
+
+@keyframes char-confetti {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(5px, -30px) rotate(220deg);
+  }
+}
+
+@keyframes char-confetti-left {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-5px, -30px) rotate(-200deg);
+  }
+}
+
+/* 喝咖啡小憩 */
+/* 以臀部為基準輕微伸展上半身，看起來像在呼吸，而不是整個人浮起來。 */
+.char-breathe {
+  transform-box: view-box;
+  transform-origin: 40px 80px;
+  animation: char-breathe 2.2s ease-in-out var(--char-delay, 0s) infinite alternate;
+}
+
+@keyframes char-breathe {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.01, 1.025);
+  }
+}
+
+/*
+ * 啜飲一個週期約 7 秒，大部分時間靜止，最後一段才舉杯；延遲放大 7 倍，讓多張卡片不會同時喝。
+ * 整條手臂連杯子以肩膀為軸往上轉，杯口順勢朝臉傾斜；頭同時微微後仰。
+ */
+.char-sip,
+.char-sip-head,
+.char-steam-fade {
+  animation-duration: 7s;
+  animation-timing-function: ease-in-out;
+  animation-delay: calc(var(--char-delay, 0s) * 7);
+  animation-iteration-count: infinite;
+}
+
+.char-sip {
+  transform-box: view-box;
+  transform-origin: 37px 57px;
+  animation-name: char-sip;
+}
+
+@keyframes char-sip {
+  0%,
+  66%,
+  94%,
+  100% {
+    transform: rotate(0deg);
+  }
+  74%,
+  86% {
+    transform: rotate(-24deg);
+  }
+}
+
+/* 頭部群組的原點在頭的中心，所以轉軸寫成脖子相對於頭中心的位置。 */
+.char-sip-head {
+  transform-box: view-box;
+  transform-origin: 0 8px;
+  animation-name: char-sip-head;
+}
+
+@keyframes char-sip-head {
+  0%,
+  66%,
+  94%,
+  100% {
+    transform: rotate(0deg);
+  }
+  74%,
+  86% {
+    transform: rotate(-6deg);
+  }
+}
+
+.char-steam-fade {
+  animation-name: char-steam-fade;
+}
+
+@keyframes char-steam-fade {
+  0%,
+  64%,
+  100% {
+    opacity: 1;
+  }
+  70%,
+  94% {
+    opacity: 0;
+  }
+}
+
+.char-steam > * {
+  opacity: 0;
+  animation: char-steam 3s ease-out var(--char-delay, 0s) infinite;
+}
+
+.char-steam > :nth-child(2) {
+  animation-delay: calc(var(--char-delay, 0s) - 1s);
+}
+
+.char-steam > :nth-child(3) {
+  animation-delay: calc(var(--char-delay, 0s) - 2s);
+}
+
+@keyframes char-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(1.5px);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* 已關閉：整張圖淡掉、不放任何動畫。 */
+.char-vacant {
+  opacity: 0.55;
+}
+
+.char-lid {
+  fill: var(--status-exited);
+}

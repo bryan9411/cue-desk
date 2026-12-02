@@ -150,7 +150,7 @@
   - [x] 👤 6-1-H1 確認角色風格
 - [ ] **slice-6-2 狀態動畫** → `docs/slices/slice-6-2.md`
   - [x] 6-2-01 feat: running 與 waiting 姿勢與動畫
-  - [ ] 6-2-02 feat: done、idle 動畫與 exited 空座位
+  - [x] 6-2-02 feat: done、idle 動畫與 exited 空座位
   - [ ] 6-2-03 feat: 狀態過場、隱藏暫停與減少動態
   - [ ] 👤 6-2-H1 M5 實機驗收
 
