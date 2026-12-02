@@ -1,0 +1,43 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "cue-notify",
+            "type": "command",
+            "command": "~/.cue/bin/cue-notify running",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "cue-notify",
+            "type": "command",
+            "command": "~/.cue/bin/cue-notify waiting",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "cue-notify",
+            "type": "command",
+            "command": "~/.cue/bin/cue-notify done",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
