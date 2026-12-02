@@ -6,6 +6,7 @@ import type { CueError, SessionNode } from "../../types"
 import { kindLabel, WaitingEdge } from "../sidebar/SessionNode"
 import { DropHint } from "../sidebar/DropHint"
 import { StatusLight, statusText } from "../StatusLight"
+import { Character } from "./characters/Character"
 
 type Message = { tone: "error" | "info"; text: string }
 
@@ -28,7 +29,7 @@ function cardClass(dragOver: boolean, rejected: boolean): string {
 }
 
 /**
- * 編輯室舞台上的一張工作桌：狀態、類型、名稱與位置提示。
+ * 編輯室舞台上的一張工作桌：上半部是角色插畫，下方為狀態、類型、名稱與位置提示。
  * 點擊聚焦終端機；也是拖檔派工的落點，規則與側邊欄節點相同。
  */
 export function DeskCard({ node }: { node: SessionNode }) {
@@ -82,6 +83,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
         className={cardClass(dragOver, dropRejection !== null)}
       >
         {node.status === "waiting" && <WaitingEdge className="inset-y-3" />}
+        <Character status={node.status} />
         <span className="flex items-center gap-2">
           <StatusLight status={node.status} size={12} />
           <span aria-hidden className="text-[12px] leading-4 text-muted">

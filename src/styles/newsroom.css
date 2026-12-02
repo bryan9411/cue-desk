@@ -1,0 +1,77 @@
+/*
+ * 編輯室角色插畫。墨線與色塊只讀角色色板變數，換主題時整張圖一起換色。
+ * 色塊相對墨線略微錯位，模仿套色印刷沒對準的手繪感；錯位寫在色塊上，
+ * 所以部件群組可以另外掛動畫的 transform，兩者不會互相覆蓋。
+ */
+.char {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.char-ink {
+  fill: none;
+  stroke: var(--char-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 線寬在 1.75～2.25 間變化，避免整張圖像同一支筆描出來的。 */
+.char-ink-fine {
+  stroke-width: 1.75;
+}
+
+.char-ink-bold {
+  stroke-width: 2.25;
+}
+
+.char-tone {
+  stroke: none;
+  transform: translate(1.1px, 0.9px);
+}
+
+.char-tone-main {
+  fill: var(--char-fill);
+}
+
+.char-tone-soft {
+  fill: var(--char-fill-2);
+}
+
+.char-tone-paper {
+  fill: var(--char-paper);
+}
+
+.char-tone-ink {
+  fill: var(--char-ink);
+}
+
+/* 手臂與腿是兩條疊在一起的粗線：底下較粗的墨線當輪廓，上面較細的色線當袖子或褲管。 */
+.char-limb {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.char-limb-ink {
+  stroke: var(--char-ink);
+}
+
+.char-limb-main {
+  stroke: var(--char-fill);
+}
+
+.char-limb-soft {
+  stroke: var(--char-fill-2);
+}
+
+.char-limb-paper {
+  stroke: var(--char-paper);
+}
+
+.char-blush {
+  fill: var(--char-fill);
+  opacity: 0.4;
+}
