@@ -16,6 +16,7 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::error::CueError;
 use crate::model::DiscoveredSession;
+use crate::notify;
 use crate::osascript;
 use crate::process::{self, Foreground};
 use crate::registry::SessionNode;
@@ -155,10 +156,12 @@ fn log_summary(nodes: &[SessionNode]) {
     }
 }
 
-/// 快照與上次送出的不同時才送出 `sessions-updated`；權限狀態有變動時另外送出對應事件。
+/// 快照與上次送出的不同時才送出 `sessions-updated`；權限狀態有變動時另外送出對應事件，並同步 Dock 徽章。
 /// 探索迴圈與會改變狀態的指令共用。
 pub fn publish(app: &AppHandle) {
     publish_automation(app);
+    // 等待中的分頁被關閉時徽章也要減少，不能只在 Hook 回報時更新。
+    notify::update_dock_badge(app);
     let state = app.state::<AppState>();
     let snapshot = state.snapshot();
     let mut last = lock(&state.last_emitted);

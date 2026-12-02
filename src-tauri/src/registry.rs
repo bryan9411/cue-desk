@@ -261,6 +261,11 @@ impl Registry {
         updates
     }
 
+    /// 狀態為 `Waiting` 的存活節點數，即 Dock 徽章的數字。
+    pub fn waiting_count(&self) -> usize {
+        self.nodes.iter().filter(|n| n.alive && n.status == Status::Waiting).count()
+    }
+
     /// 使用者聚焦後把 `Done` 改回 `Idle`；狀態不是 `Done` 時回傳 `None`。
     pub fn acknowledge_done(&mut self, id: &str) -> Option<StatusUpdate> {
         let node = self.nodes.iter_mut().find(|n| n.id == id && n.status == Status::Done)?;
@@ -819,6 +824,29 @@ mod tests {
         let repeated = reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
         assert!(!repeated[0].became_done(), "重複回報 Done 不算轉變");
         assert!(!reg.acknowledge_done("iterm2:A").unwrap().became_done());
+    }
+
+    #[test]
+    fn waiting_count_follows_status_changes_and_closed_sessions() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default()
+            .with("ttys001", 11, SessionKind::Claude, Some(WS_A))
+            .with("ttys002", 12, SessionKind::Gemini, Some(WS_B));
+        let both = [iterm("A", "ttys001", 1, 1), iterm("B", "ttys002", 1, 2)];
+        merge(&mut reg, &mut cfg, &both, &procs);
+        assert_eq!(reg.waiting_count(), 0);
+
+        reg.set_status_by_tty("ttys001", Status::Waiting, HookExtra::default());
+        reg.set_status_by_tty("ttys002", Status::Waiting, HookExtra::default());
+        assert_eq!(reg.waiting_count(), 2);
+
+        reg.set_status_by_tty("ttys001", Status::Running, HookExtra::default());
+        assert_eq!(reg.waiting_count(), 1);
+
+        // 等待中的分頁被關掉，節點移除後不再計入。
+        merge(&mut reg, &mut cfg, &both[..1], &procs);
+        assert_eq!(reg.waiting_count(), 0);
     }
 
     #[test]

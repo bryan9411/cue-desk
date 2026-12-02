@@ -70,5 +70,6 @@ fn apply(app: &AppHandle, update: HookUpdate) {
     for u in &updates {
         emit_status(app, u);
     }
+    notify::update_dock_badge(app);
     notify::notify_done(app, &updates);
 }
