@@ -192,6 +192,51 @@ async function renderAppearance() {
   await renderPrefs("appearance", { get_theme_prefs: THEME_PREFS, get_system_appearance: "light" })
 }
 
+function hover(target: HTMLElement) {
+  target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }))
+}
+
+function styleCard(name: string): HTMLButtonElement {
+  const group = container.querySelector('[role="group"][aria-label="風格主題"]')
+  const card = [...(group?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.includes(name))
+  if (!card) throw new Error(`找不到主題卡片：${name}`)
+  return card
+}
+
+function shownBackground(): string {
+  return document.documentElement.style.getPropertyValue("--bg-base")
+}
+
+describe("外觀：主題預覽", () => {
+  it("用滑鼠預覽時，焦點在分頁列上按 Esc 也會還原，不寫設定", async () => {
+    useCue.setState({ themeId: "paper" })
+    await renderAppearance()
+    const tab = container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    if (!tab) throw new Error("找不到目前的分頁")
+    tab.focus()
+
+    act(() => hover(styleCard("深焙暗色")))
+    expect(styleCard("深焙暗色").textContent).toContain("預覽中")
+    expect(shownBackground()).toBe("#1D1B18")
+
+    act(() => press(tab, "Escape"))
+    expect(styleCard("深焙暗色").textContent).not.toContain("預覽中")
+    expect(shownBackground()).toBe("#F5F1E8")
+    expect(mocks.invoke).not.toHaveBeenCalledWith("set_theme_prefs", expect.anything())
+  })
+
+  it("在重新命名輸入框按 Esc 只取消編輯，預覽繼續", async () => {
+    useCue.setState({ themeId: "paper", customThemes: [OCEAN] })
+    await renderAppearance()
+
+    act(() => hover(styleCard("深焙暗色")))
+    act(() => buttonLabelled(`重新命名「${OCEAN.name}」`).click())
+    act(() => press(nameInput(), "Escape"))
+    expect(container.querySelector('input[type="text"]')).toBeNull()
+    expect(styleCard("深焙暗色").textContent).toContain("預覽中")
+  })
+})
+
 describe("外觀：我的主題", () => {
   it("沒有主題時顯示說明；選擇 .itermcolors 後匯入，取消選擇則不匯入", async () => {
     useCue.setState({ themeId: "paper" })

@@ -1,5 +1,5 @@
 import { ask, open } from "@tauri-apps/plugin-dialog"
-import { Fragment, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 import { CustomThemeCard } from "../../components/theme/CustomThemeCard"
 import { FollowSystemControl } from "../../components/theme/FollowSystemControl"
 import { OpacitySlider } from "../../components/theme/OpacitySlider"
@@ -201,14 +201,23 @@ export function AppearanceTab({ run }: AppearanceTabProps) {
   const currentId = useCue((s) => s.themeId)
   const preview = useThemePreview((commit) => void run(commit))
 
-  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "Escape" || preview.previewingId === null) return
-    e.preventDefault()
-    preview.cancel()
-  }
+  // 用滑鼠預覽時，鍵盤焦點常停在左側分頁列，所以 Esc 要在整個視窗監聽，不能只靠分頁內的元素。
+  // 已被其他元件處理的 Esc（例如取消重新命名）不還原預覽。
+  const previewing = preview.previewingId !== null
+  const cancelPreview = preview.cancel
+  useEffect(() => {
+    if (!previewing) return
+    function handleEscape(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return
+      e.preventDefault()
+      cancelPreview()
+    }
+    window.addEventListener("keydown", handleEscape)
+    return () => window.removeEventListener("keydown", handleEscape)
+  }, [previewing, cancelPreview])
 
   return (
-    <div onKeyDown={handleKeyDown}>
+    <div>
       <SettingsGroup title="深淺色">
         <FollowSystemControl run={run} />
       </SettingsGroup>
