@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { BranchChange, Snapshot } from "../types"
+import type { BranchChange, Snapshot, StatusUpdate } from "../types"
 
 type Handler = (event: { payload: unknown }) => void
 
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }))
 vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }))
 
-import { onBranchChanged, subscribeSnapshots } from "../ipc/events"
+import { onBranchChanged, onStatusUpdate, subscribeSnapshots } from "../ipc/events"
 import { focusSession } from "../ipc/api"
 
 function snap(tag: string): Snapshot {
@@ -131,6 +131,37 @@ describe("onBranchChanged", () => {
     await flush()
     stop()
     mocks.handlers[0]({ payload: { workspaceId: "w1", branch: "main", detached: false } })
+    expect(got).toEqual([])
+    expect(mocks.unlisten).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("onStatusUpdate", () => {
+  beforeEach(() => {
+    mocks.handlers.length = 0
+    mocks.unlisten.mockReset()
+    mocks.listen.mockReset().mockImplementation(async (_name: string, h: Handler) => {
+      mocks.handlers.push(h)
+      return mocks.unlisten
+    })
+  })
+
+  it("訂閱 session-status-update 並轉交內容", async () => {
+    const got: StatusUpdate[] = []
+    onStatusUpdate((u) => got.push(u))
+    await flush()
+    expect(mocks.listen).toHaveBeenCalledWith("session-status-update", expect.any(Function))
+    const update: StatusUpdate = { sessionId: "iterm2:A", status: "waiting" }
+    mocks.handlers[0]({ payload: update })
+    expect(got).toEqual([update])
+  })
+
+  it("取消後不再轉交，並解除事件訂閱", async () => {
+    const got: StatusUpdate[] = []
+    const stop = onStatusUpdate((u) => got.push(u))
+    await flush()
+    stop()
+    mocks.handlers[0]({ payload: { sessionId: "iterm2:A", status: "done" } })
     expect(got).toEqual([])
     expect(mocks.unlisten).toHaveBeenCalledTimes(1)
   })

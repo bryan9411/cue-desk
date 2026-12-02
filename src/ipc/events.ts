@@ -1,6 +1,6 @@
 // Rust 端事件的訂閱與取消。
 import { listen } from "@tauri-apps/api/event"
-import type { BranchChange, CueError, Snapshot } from "../types"
+import type { BranchChange, CueError, Snapshot, StatusUpdate } from "../types"
 import {
   CUSTOM_THEMES_CHANGED,
   getAutomationDenied,
@@ -20,6 +20,8 @@ import { syncUnlisten } from "./unlisten"
 export const SESSIONS_UPDATED = "sessions-updated"
 /** 工作區分支變動時 Rust 送出的事件名稱，內容只有該工作區的分支。 */
 export const GIT_BRANCH_CHANGED = "git-branch-changed"
+/** 單一工作階段狀態變動時 Rust 送出的事件名稱，內容只有該工作階段的新狀態。 */
+export const SESSION_STATUS_UPDATE = "session-status-update"
 /** 原生選單的自訂項目被點擊時 Rust 送給主視窗的事件名稱。 */
 export const MENU_ACTION = "menu-action"
 /** 偏好設定視窗已開啟時，再次要求開啟會送給它的事件名稱，內容為要切換到的分頁。 */
@@ -44,6 +46,14 @@ export function onSessionsUpdated(handler: (snapshot: Snapshot) => void): () => 
  */
 export function onBranchChanged(handler: (change: BranchChange) => void): () => void {
   return subscribe(GIT_BRANCH_CHANGED, handler)
+}
+
+/**
+ * 訂閱 `session-status-update`；取消方式同 `onSessionsUpdated`。
+ * 狀態變動不會另外送完整快照，只靠這個事件更新燈號。
+ */
+export function onStatusUpdate(handler: (update: StatusUpdate) => void): () => void {
+  return subscribe(SESSION_STATUS_UPDATE, handler)
 }
 
 /** 訂閱 `theme-changed`（任何視窗提交主題後送出，提交的視窗自己也會收到）；取消方式同 `onSessionsUpdated`。 */

@@ -19,13 +19,22 @@ const MESSAGE_STYLE: Record<Message["tone"], { role: "alert" | "status"; color: 
 /** 節點下方訊息與拖放提示的縮排，對齊名稱而不是燈號。 */
 const FEEDBACK_INSET = "ml-[30px] mr-2 mb-1"
 
-const ROW_CLASS = "group grid w-full grid-cols-[10px_1fr] items-center gap-x-2.5 rounded-sm px-2 py-1.5 text-left"
+const ROW_CLASS =
+  "group relative grid w-full grid-cols-[10px_1fr] items-center gap-x-2.5 rounded-sm px-2 py-1.5 text-left"
 
 const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 
 /** 類型標籤文字：固定類型顯示 `claude`／`gemini`／`zsh`，其他程式顯示程式名稱。 */
 export function kindLabel(kind: SessionKind): string {
   return kind.type === "other" ? kind.name : kind.type
+}
+
+/**
+ * 等待使用者決定的節點左側細線，比燈號更容易在長清單中掃到。
+ * 需放在 `relative` 容器內；`className` 決定上下內縮，讓細線對齊內容而不是外框。
+ */
+export function WaitingEdge({ className }: { className: string }) {
+  return <span aria-hidden className={`pointer-events-none absolute left-0 w-0.5 bg-status-waiting ${className}`} />
 }
 
 /** 拖曳懸停時的虛線外框；不能放下時改用警示色。 */
@@ -217,11 +226,13 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     </span>
   )
   const dimmed = exited && !renaming
+  const waitingEdge = node.status === "waiting" && <WaitingEdge className="inset-y-1" />
 
   return (
     <li data-drop-target={dropTarget} className={dimmed ? "opacity-55" : undefined}>
       {renaming ? (
         <div className={`${ROW_CLASS} bg-surface`}>
+          {waitingEdge}
           <StatusLight status={node.status} />
           <span className="flex min-w-0 items-center gap-2">
             {kindTag}
@@ -244,6 +255,7 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
           aria-busy={pending || undefined}
           className={`${ROW_CLASS} hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring active:bg-selected ${dropRingClass(dragOver, dropRejection !== null)}`}
         >
+          {waitingEdge}
           <StatusLight status={node.status} />
           <span className="flex min-w-0 items-baseline gap-2">
             {kindTag}

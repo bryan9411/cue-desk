@@ -4,7 +4,7 @@ import { usePendingTask } from "../../hooks/usePendingTask"
 import { reopenSession } from "../../ipc/api"
 import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionNode } from "../../types"
-import { kindLabel } from "../sidebar/SessionNode"
+import { kindLabel, WaitingEdge } from "../sidebar/SessionNode"
 import { DropHint } from "../sidebar/DropHint"
 import { StatusLight, statusText } from "../StatusLight"
 
@@ -19,7 +19,7 @@ const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 
 // 框線粗細與樣式也由主題決定（例如 blueprint 的虛線、bauhaus 的粗線）。
 const CARD_CLASS =
-  "flex w-full flex-col gap-1.5 rounded-lg border-border-subtle bg-surface p-3 text-left shadow-panel [border-style:var(--border-style)] [border-width:var(--border-width)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-selected"
+  "relative flex w-full flex-col gap-1.5 rounded-lg border-border-subtle bg-surface p-3 text-left shadow-panel [border-style:var(--border-style)] [border-width:var(--border-width)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-selected"
 
 /** 已關閉的桌卡淡化；拖曳懸停時加上虛線外框，不能放下時改用警示色。 */
 function cardClass(exited: boolean, dragOver: boolean, rejected: boolean): string {
@@ -86,6 +86,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
         title={exited ? "已關閉，點擊重新開啟" : undefined}
         className={cardClass(exited, dragOver, dropRejection !== null)}
       >
+        {node.status === "waiting" && <WaitingEdge className="inset-y-3" />}
         <span className="flex items-center gap-2">
           <StatusLight status={node.status} size={12} />
           <span aria-hidden className="text-[12px] leading-4 text-muted">

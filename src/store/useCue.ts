@@ -1,6 +1,15 @@
 import { create } from "zustand"
 import { focusSession, toCueError, type CustomTheme, type Layout, type OpenMode, type UiPrefs } from "../ipc/api"
-import type { BackendInfo, BranchChange, Capabilities, CueError, SessionNode, Snapshot, Workspace } from "../types"
+import type {
+  BackendInfo,
+  BranchChange,
+  Capabilities,
+  CueError,
+  SessionNode,
+  Snapshot,
+  Status,
+  Workspace,
+} from "../types"
 
 /**
  * 視窗內容寬度達到這個值就是寬版。必須與後端判斷型態的寬度相同，
@@ -25,7 +34,7 @@ export interface DropFeedback {
   text: string
 }
 
-// 所有 session 狀態更新只經由 applySnapshot()，不要在別處直接改 sessions。
+// 所有 session 狀態更新只經由 applySnapshot() 與 applyStatusUpdate()，不要在別處直接改 sessions。
 export interface CueState {
   /** 依設定檔順序的工作區。 */
   workspaces: Workspace[]
@@ -33,6 +42,11 @@ export interface CueState {
   sessions: Record<string, SessionNode>
   /** 「未歸類」區要顯示的節點 id。 */
   unclassified: string[]
+  /**
+   * 各節點最近一次經 `applyStatusUpdate` 改變狀態前的狀態，用來判斷這次是從哪個狀態轉過來的
+   * （例如 running → waiting 才提示）。快照帶來的狀態不記錄。
+   */
+  previousStatus: Record<string, Status>
   /** 尚未取得快照前為 `null`。 */
   backend: BackendInfo | null
   /** 建立工作階段 Modal 的預設開啟方式；沒有設定也沒用過時為 `null`。 */
@@ -60,6 +74,8 @@ export interface CueState {
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
+  /** 套用單一工作階段的狀態變動並記錄前一個狀態；節點不存在或狀態相同時不改變狀態。 */
+  applyStatusUpdate: (sessionId: string, status: Status) => void
   /** 套用單一工作區的分支變動；工作區不存在或值相同時不改變狀態。 */
   applyBranchUpdate: (change: BranchChange) => void
   setLastError: (error: CueError | null) => void
@@ -87,6 +103,7 @@ export const useCue = create<CueState>()((set) => ({
   workspaces: [],
   sessions: {},
   unclassified: [],
+  previousStatus: {},
   backend: null,
   preferredOpenMode: null,
   lastError: null,
@@ -111,6 +128,16 @@ export const useCue = create<CueState>()((set) => ({
       preferredOpenMode: snapshot.preferredOpenMode,
     })
   },
+  // 節點還沒出現在快照時直接丟棄，之後的快照會帶回後端記錄的狀態。
+  applyStatusUpdate: (sessionId, status) =>
+    set((state) => {
+      const node = state.sessions[sessionId]
+      if (!node || node.status === status) return state
+      return {
+        sessions: { ...state.sessions, [sessionId]: { ...node, status } },
+        previousStatus: { ...state.previousStatus, [sessionId]: node.status },
+      }
+    }),
   applyBranchUpdate: ({ workspaceId, branch, detached }) =>
     set((state) => {
       const index = state.workspaces.findIndex((w) => w.id === workspaceId)

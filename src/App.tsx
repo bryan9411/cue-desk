@@ -7,20 +7,23 @@ import { PermissionBanner } from "./components/shell/PermissionBanner"
 import { TitleBar } from "./components/shell/TitleBar"
 import { useNativeMenu } from "./hooks/useNativeMenu"
 import { getThemePrefs } from "./ipc/api"
-import { onBranchChanged, subscribeSnapshots, subscribeUiPrefs } from "./ipc/events"
+import { onBranchChanged, onStatusUpdate, subscribeSnapshots, subscribeUiPrefs } from "./ipc/events"
 import { useCue } from "./store/useCue"
 
 function App() {
   useNativeMenu()
   useEffect(() => {
-    const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
+    const { applySnapshot, applyStatusUpdate, applyBranchUpdate, setLastError, setUiPrefs, reportError } =
+      useCue.getState()
     // 偏好設定視窗修改開關時，主視窗經由事件即時更新。
     const stopUiPrefs = subscribeUiPrefs(setUiPrefs, reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
+    const stopStatuses = onStatusUpdate(({ sessionId, status }) => applyStatusUpdate(sessionId, status))
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {
       stopUiPrefs()
       stopSnapshots()
+      stopStatuses()
       stopBranches()
     }
   }, [])

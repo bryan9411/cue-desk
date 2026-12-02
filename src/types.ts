@@ -49,6 +49,12 @@ export interface BranchChange {
   detached: boolean
 }
 
+/** `session-status-update` 事件內容：單一工作階段的 Hook 狀態變動，或聚焦後 `done` 回到 `idle`。 */
+export interface StatusUpdate {
+  sessionId: string
+  status: Status
+}
+
 /** 後端支援的操作，前端依此停用不支援的功能。 */
 export interface Capabilities {
   split: boolean

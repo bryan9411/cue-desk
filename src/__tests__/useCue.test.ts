@@ -161,3 +161,44 @@ describe("applyBranchUpdate", () => {
     expect(useCue.getState().workspaces).toBe(before)
   })
 })
+
+describe("applyStatusUpdate", () => {
+  beforeEach(() => {
+    useCue.setState({ sessions: {}, previousStatus: {} })
+    useCue.getState().applySnapshot(snapshot({ sessions: [node("a", "w", 1, 1), node("b", "w", 1, 2)] }))
+  })
+
+  it("更新節點狀態並記錄前一個狀態", () => {
+    useCue.getState().applyStatusUpdate("a", "running")
+    useCue.getState().applyStatusUpdate("a", "waiting")
+    const s = useCue.getState()
+    expect(s.sessions.a.status).toBe("waiting")
+    expect(s.previousStatus).toEqual({ a: "running" })
+    expect(s.sessions.b.status).toBe("idle")
+  })
+
+  it("後端把 done 改回 idle 時同樣記錄前一個狀態", () => {
+    useCue.getState().applyStatusUpdate("a", "done")
+    useCue.getState().applyStatusUpdate("a", "idle")
+    const s = useCue.getState()
+    expect(s.sessions.a.status).toBe("idle")
+    expect(s.previousStatus.a).toBe("done")
+  })
+
+  it("狀態相同時不改變狀態，前一個狀態維持上一次的變動", () => {
+    useCue.getState().applyStatusUpdate("a", "running")
+    const before = useCue.getState()
+    useCue.getState().applyStatusUpdate("a", "running")
+    const after = useCue.getState()
+    expect(after.sessions).toBe(before.sessions)
+    expect(after.previousStatus).toEqual({ a: "idle" })
+  })
+
+  it("不存在的節點直接丟棄", () => {
+    const before = useCue.getState()
+    useCue.getState().applyStatusUpdate("missing", "waiting")
+    const after = useCue.getState()
+    expect(after.sessions).toBe(before.sessions)
+    expect(after.previousStatus).toBe(before.previousStatus)
+  })
+})
