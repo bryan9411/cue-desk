@@ -567,3 +567,68 @@
 .char-lid {
   fill: var(--status-exited);
 }
+
+/* 換姿勢：新舊兩張圖交叉淡化，新的從略低處浮上來、舊的往上淡出；長度與元件的計時器相同。 */
+.char-pose-enter {
+  animation: char-pose-enter 250ms ease-out both;
+}
+
+.char-pose-leave {
+  animation: char-pose-leave 250ms ease-in both;
+}
+
+@keyframes char-pose-enter {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes char-pose-leave {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* 視窗隱藏時根元素帶 is-paused，所有角色動畫停在原地，回來後接著播。 */
+.is-paused .char,
+.is-paused .char * {
+  animation-play-state: paused;
+}
+
+/*
+ * 減少動態：拿掉所有動畫與過場，只留各狀態的靜態姿勢。
+ * 部分規則以較高的權重單獨改 animation-name，這裡用 !important 才關得乾淨。
+ * 平常靠動畫才浮現的裝飾，改成固定顯示其中有意義的那幾樣（星芒、熱氣、淡淡的燈光）。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .char,
+  .char * {
+    animation: none !important;
+  }
+
+  .char-pose-leave {
+    display: none;
+  }
+
+  .char-sparkle {
+    opacity: 1;
+  }
+
+  .char-steam > * {
+    opacity: 0.9;
+  }
+
+  .char-lamp-glow {
+    opacity: 0.2;
+  }
+}

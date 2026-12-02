@@ -1,3 +1,4 @@
+import { usePauseAnimationsWhileHidden } from "../../hooks/useDocumentVisibility"
 import { selectWorkspaceGroups, useCue, type WorkspaceGroup } from "../../store/useCue"
 import { Plus } from "../icons/Icons"
 import { BranchBadge } from "../sidebar/BranchBadge"
@@ -43,8 +44,9 @@ function WorkspaceDesks({ group }: { group: WorkspaceGroup }) {
   )
 }
 
-/** 寬版右側的編輯室舞台：依工作區分組排出每個工作階段的桌卡。 */
+/** 寬版右側的編輯室舞台：依工作區分組排出每個工作階段的桌卡；視窗隱藏時暫停角色動畫。 */
 export function Stage() {
+  usePauseAnimationsWhileHidden()
   const groups = useCue(selectWorkspaceGroups)
   const loaded = useCue((s) => s.backend !== null)
   const showEmptyState = loaded && groups.length === 0

@@ -57,12 +57,12 @@
 
 ### 6-2-03 feat: 狀態過場、隱藏暫停與減少動態
 - **UI**：是
-- **預計檔案**（4）：`src/hooks/useDocumentVisibility.ts`、`src/styles/newsroom.css`、`src/components/newsroom/characters/Character.tsx`、`src/components/newsroom/DeskCard.tsx`
+- **預計檔案**（5）：`src/hooks/useDocumentVisibility.ts`、`src/styles/newsroom.css`、`src/components/newsroom/characters/Character.tsx`、`src/components/newsroom/Stage.tsx`、`src/__tests__/Character.test.tsx`（`DeskCard` 點擊已是 `focus_session`，不需修改；暫停掛在只在寬版存在的 `Stage`）
 - **實作重點**：
   - **過場**：狀態改變時舊姿勢與新姿勢交叉淡化（約 250ms，`opacity`＋輕微位移），利用 store 記錄的前一狀態；快速連續變化時只保留最後一個。
   - **隱藏暫停**：`visibilitychange` 時在根元素切換 `is-paused` class，CSS 以 `animation-play-state: paused` 暫停所有角色動畫。
   - **減少動態**：`@media (prefers-reduced-motion: reduce)` 下 `animation: none`、取消過場，只保留各狀態的靜態姿勢。
-  - `DeskCard`：點擊 `exited` 卡片呼叫 `reopen_session`，其他狀態呼叫 `focus_session`；保留 `data-drop-target` 與拒絕原因顯示。
+  - `DeskCard`：點擊任何狀態的卡片都呼叫 `focus_session`（重新開啟已在 5-1-05b 移除）；保留 `data-drop-target` 與拒絕原因顯示。
   - 窄版 ↔ 寬版切換時狀態不遺失（狀態在 store，切回寬版直接以目前狀態渲染，不播放過場）。
 - **驗證**：本機：切到別的 App 讓 Cue 隱藏後回來（動畫有暫停）；系統設定開啟「減少動態」確認只剩靜態姿勢。
 
