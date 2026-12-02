@@ -31,7 +31,7 @@ export function getSnapshot(): Promise<Snapshot> {
   return call<Snapshot>("get_snapshot")
 }
 
-/** 聚焦工作階段。已結束的節點以 `session_exited` reject。 */
+/** 聚焦工作階段。 */
 export function focusSession(id: string): Promise<void> {
   return call<void>("focus_session", { id })
 }
@@ -269,16 +269,6 @@ export function renameSession(id: string, label: string): Promise<void> {
 /** 關閉工作階段；程式仍在執行時由終端機自己詢問。 */
 export function closeSession(id: string): Promise<void> {
   return call<void>("close_session", { id })
-}
-
-/** 以原本的類型與資料夾重新開啟已結束的節點，回傳新節點 id。 */
-export function reopenSession(id: string): Promise<string> {
-  return call<string>("reopen_session", { id })
-}
-
-/** 移除已結束的節點與它的標籤紀錄。 */
-export function removeNode(id: string): Promise<void> {
-  return call<void>("remove_node", { id })
 }
 
 /** 以未歸類工作階段的 cwd 加入工作區，回傳工作區 id。 */

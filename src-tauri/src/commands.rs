@@ -18,9 +18,8 @@ use crate::error::CueError;
 use crate::hook;
 use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
-use crate::model::{SessionKey, SessionKind, Status};
+use crate::model::{SessionKey, Status};
 use crate::osascript;
-use crate::registry::SessionNode;
 use crate::shell::SessionKindToCreate;
 use crate::state::{lock, workspace_roots, AppState, BackendInfo, Snapshot};
 use crate::terminal::{
@@ -263,16 +262,13 @@ pub async fn open_prefs(app: AppHandle, tab: Option<PrefsTab>) -> Result<(), Cue
     windows::open_prefs(&app, tab)
 }
 
-/// 聚焦工作階段，成功後 `Done` 回到 `Idle`。已結束的節點回傳 `SessionExited`。
+/// 聚焦工作階段，成功後 `Done` 回到 `Idle`。
 #[tauri::command]
 pub async fn focus_session(app: AppHandle, id: String) -> Result<(), CueError> {
     let state = app.state::<AppState>();
     let (key, window_id) = {
         let registry = lock(&state.registry);
         let node = registry.get(&id).ok_or(CueError::ObjectNotFound)?;
-        if !node.alive {
-            return Err(CueError::SessionExited);
-        }
         (node.key.clone(), node.window_id)
     };
     let backend = state.backend();
@@ -347,104 +343,6 @@ async fn create_with_title(backend: Arc<dyn TerminalBackend>, spec: &CreateSpec)
     })
     .await
     .map_err(|e| CueError::Io(format!("建立工作階段的工作異常結束：{e}")))?
-}
-
-/// 重新開啟已結束的節點：以相同類型、標籤與最後 cwd 建立新工作階段，回傳新節點的 id。
-///
-/// 新節點繼承標籤，舊節點與其設定紀錄一併移除。
-#[tauri::command]
-pub async fn reopen_session(app: AppHandle, id: String) -> Result<String, CueError> {
-    let state = app.state::<AppState>();
-    let backend = state.backend();
-    let spec = {
-        let config = lock(&state.config);
-        let registry = lock(&state.registry);
-        let node = registry.get(&id).ok_or(CueError::ObjectNotFound)?;
-        let plan = reopen_plan(node, &config)?;
-        let mode = reopen_mode(config.preferred_open_mode(), backend.capabilities());
-        let target_window = match (mode, &plan.workspace_id) {
-            (OpenMode::NewTab, Some(ws)) => layout::resolve_new_tab_target(ws, &registry),
-            _ => None,
-        };
-        CreateSpec { workspace_path: plan.cwd, kind: plan.kind, label: plan.label, mode, target_window }
-    };
-    if !spec.workspace_path.is_dir() {
-        return Err(CueError::InvalidWorkspace("最後的工作目錄已不存在".into()));
-    }
-    let created = create_with_title(backend, &spec).await?;
-
-    let new_id = created.key.as_id();
-    {
-        let mut config = lock(&state.config);
-        let mut registry = lock(&state.registry);
-        config.forget_node(&id);
-        if let Some(label) = &spec.label {
-            config.set_node_label(new_id.clone(), label);
-        }
-        registry.remove(&id);
-        state.save_config(&config);
-    }
-    discovery::publish(&app);
-    state.trigger_discovery();
-    Ok(new_id)
-}
-
-/// 重新開啟所需的參數。
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ReopenPlan {
-    kind: SessionKindToCreate,
-    cwd: PathBuf,
-    label: Option<String>,
-    /// 舊節點最後的歸屬，用來挑選新分頁的目標視窗。
-    workspace_id: Option<String>,
-}
-
-/// 由已結束的節點推導重新開啟的參數。只能啟動固定的三種類型，其他程式以 zsh 開回原資料夾。
-fn reopen_plan(node: &SessionNode, config: &CueConfig) -> Result<ReopenPlan, CueError> {
-    if node.alive {
-        return Err(CueError::SessionAlive);
-    }
-    let kind = match node.kind {
-        SessionKind::Claude => SessionKindToCreate::Claude,
-        SessionKind::Gemini => SessionKindToCreate::Gemini,
-        SessionKind::Zsh | SessionKind::Other(_) => SessionKindToCreate::Zsh,
-    };
-    let cwd = node
-        .cwd
-        .clone()
-        .or_else(|| config.nodes.get(&node.id).and_then(|m| m.last_cwd.clone()))
-        .ok_or_else(|| CueError::InvalidWorkspace("無法取得這個工作階段最後的工作目錄".into()))?;
-    Ok(ReopenPlan { kind, cwd, label: node.label.clone(), workspace_id: node.workspace_id.clone() })
-}
-
-/// 重新開啟的開啟方式：沿用使用者的預設，但只建立一個工作階段。
-/// 分割開啟方式會多開一個 zsh 窗格，改用新分頁；後端不支援分頁時開新視窗。
-fn reopen_mode(preferred: Option<OpenMode>, caps: Capabilities) -> OpenMode {
-    match preferred {
-        Some(OpenMode::NewWindow) => OpenMode::NewWindow,
-        _ if caps.new_tab => OpenMode::NewTab,
-        _ => OpenMode::NewWindow,
-    }
-}
-
-/// 移除已結束的節點與它在設定檔中的紀錄（含標籤）。
-#[tauri::command]
-pub fn remove_node(app: AppHandle, id: String) -> Result<(), CueError> {
-    let state = app.state::<AppState>();
-    {
-        let mut config = lock(&state.config);
-        let mut registry = lock(&state.registry);
-        let node = registry.get(&id).ok_or(CueError::ObjectNotFound)?;
-        if node.alive {
-            return Err(CueError::SessionAlive);
-        }
-        registry.remove(&id);
-        if config.forget_node(&id) {
-            state.save_config(&config);
-        }
-    }
-    discovery::publish(&app);
-    Ok(())
 }
 
 /// 以未歸類工作階段的 cwd 加入工作區，回傳工作區 id；該工作階段隨即依 cwd 規則歸入。
@@ -561,9 +459,6 @@ pub async fn close_session(app: AppHandle, id: String) -> Result<(), CueError> {
     let key = {
         let registry = lock(&state.registry);
         let node = registry.get(&id).ok_or(CueError::ObjectNotFound)?;
-        if !node.alive {
-            return Err(CueError::SessionExited);
-        }
         node.key.clone()
     };
     let backend = state.backend();
@@ -601,9 +496,6 @@ pub async fn split_zsh(
         let config = lock(&state.config);
         let registry = lock(&state.registry);
         let node = registry.get(&session_id).ok_or(CueError::ObjectNotFound)?;
-        if !node.alive {
-            return Err(CueError::SessionExited);
-        }
         let cwd = split_target_dir(&config, node.workspace_id.as_deref(), node.cwd.as_deref())?;
         (node.key.clone(), cwd)
     };
@@ -911,76 +803,6 @@ mod tests {
         record_created(&mut config, &created, &spec);
         assert!(!config.nodes.contains_key("terminal:7:ttys001"));
         assert_eq!(config.preferred_open_mode(), Some(OpenMode::NewWindow));
-    }
-
-    fn exited_node(kind: SessionKind, cwd: Option<&str>) -> SessionNode {
-        SessionNode {
-            id: "iterm2:OLD".into(),
-            key: SessionKey::Iterm2 { unique_id: "OLD".into() },
-            kind,
-            status: crate::model::Status::Exited,
-            workspace_id: Some("ws1".into()),
-            cwd: cwd.map(PathBuf::from),
-            tty: "ttys001".into(),
-            label: Some("權限架構".into()),
-            default_name: "claude".into(),
-            location_hint: "視窗 1 · 分頁 1".into(),
-            window_id: 1,
-            window_index: 1,
-            tab_index: 1,
-            alive: false,
-            hook: Default::default(),
-        }
-    }
-
-    #[test]
-    fn reopen_keeps_kind_label_and_last_cwd() {
-        let config = CueConfig::default();
-        let plan = reopen_plan(&exited_node(SessionKind::Claude, Some("/repo/src")), &config).unwrap();
-        assert_eq!(
-            plan,
-            ReopenPlan {
-                kind: SessionKindToCreate::Claude,
-                cwd: PathBuf::from("/repo/src"),
-                label: Some("權限架構".into()),
-                workspace_id: Some("ws1".into()),
-            }
-        );
-
-        let gemini = reopen_plan(&exited_node(SessionKind::Gemini, Some("/r")), &config).unwrap();
-        assert_eq!(gemini.kind, SessionKindToCreate::Gemini);
-        let zsh = reopen_plan(&exited_node(SessionKind::Zsh, Some("/r")), &config).unwrap();
-        assert_eq!(zsh.kind, SessionKindToCreate::Zsh);
-        let other = reopen_plan(&exited_node(SessionKind::Other("vim".into()), Some("/r")), &config).unwrap();
-        assert_eq!(other.kind, SessionKindToCreate::Zsh, "其他程式以 zsh 開回原資料夾");
-    }
-
-    #[test]
-    fn reopen_falls_back_to_recorded_cwd_and_rejects_alive_nodes() {
-        let mut config = CueConfig::default();
-        let node = exited_node(SessionKind::Claude, None);
-        assert!(matches!(reopen_plan(&node, &config), Err(CueError::InvalidWorkspace(_))));
-
-        config.nodes.entry(node.id.clone()).or_default().last_cwd = Some(PathBuf::from("/recorded"));
-        assert_eq!(reopen_plan(&node, &config).unwrap().cwd, PathBuf::from("/recorded"));
-
-        let alive = SessionNode { alive: true, ..exited_node(SessionKind::Claude, Some("/r")) };
-        assert_eq!(reopen_plan(&alive, &config), Err(CueError::SessionAlive));
-    }
-
-    #[test]
-    fn reopen_opens_a_single_session() {
-        let tabs = Capabilities { new_tab: true, split: true, ..Capabilities::default() };
-        assert_eq!(reopen_mode(None, tabs), OpenMode::NewTab);
-        assert_eq!(reopen_mode(Some(OpenMode::NewWindow), tabs), OpenMode::NewWindow);
-        for split in [OpenMode::AiTopZshBottom, OpenMode::AiLeftZshRight] {
-            assert_eq!(reopen_mode(Some(split), tabs), OpenMode::NewTab, "{split:?}");
-        }
-
-        let none = Capabilities::default();
-        for mode in [None, Some(OpenMode::NewTab), Some(OpenMode::AiTopZshBottom)] {
-            assert_eq!(reopen_mode(mode, none), OpenMode::NewWindow, "{mode:?}");
-        }
     }
 
     #[test]

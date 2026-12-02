@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
-import { closeSession, removeNode, renameSession, reopenSession, splitZsh, type SplitDirection } from "../../ipc/api"
+import { closeSession, renameSession, splitZsh, type SplitDirection } from "../../ipc/api"
 import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionKind, SessionNode as Node } from "../../types"
 import { ContextMenu, useContextMenu, type MenuEntry } from "../ContextMenu"
@@ -121,14 +121,6 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     runWithoutNotice(() => focusAndRemember(node.id))
   }
 
-  function reopen() {
-    runWithoutNotice(() => reopenSession(node.id))
-  }
-
-  function remove() {
-    runWithoutNotice(() => removeNode(node.id))
-  }
-
   function close() {
     runWithoutNotice(() => closeSession(node.id))
   }
@@ -161,7 +153,6 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     runWithoutNotice(() => renameOrRevert(value))
   }
 
-  const exited = node.status === "exited"
   const label = optimisticLabel === undefined ? node.label : optimisticLabel
   const name = label ?? node.defaultName
   const secondLine = detail ?? node.locationHint
@@ -176,14 +167,7 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     note: caps?.rename ? undefined : "名稱只顯示在 Cue，終端機標題不變",
   }
 
-  const exitedEntries: MenuEntry[] = [
-    { type: "item", label: "重新開啟", onSelect: reopen },
-    renameItem,
-    { type: "separator" },
-    { type: "item", label: "移除", note: "從清單移除，並忘掉它的名稱", onSelect: remove },
-  ]
-
-  const liveEntries: MenuEntry[] = [
+  const entries: MenuEntry[] = [
     { type: "item", label: "聚焦", onSelect: focus },
     renameItem,
     { type: "separator" },
@@ -198,8 +182,6 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
       onSelect: close,
     },
   ]
-
-  const entries = exited ? exitedEntries : liveEntries
 
   function renderFeedback() {
     if (dragOver) {
@@ -225,11 +207,10 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
       {secondLine}
     </span>
   )
-  const dimmed = exited && !renaming
   const waitingEdge = node.status === "waiting" && <WaitingEdge className="inset-y-1" />
 
   return (
-    <li data-drop-target={dropTarget} className={dimmed ? "opacity-55" : undefined}>
+    <li data-drop-target={dropTarget}>
       {renaming ? (
         <div className={`${ROW_CLASS} bg-surface`}>
           {waitingEdge}

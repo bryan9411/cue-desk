@@ -266,15 +266,6 @@ impl Registry {
         }
     }
 
-    /// 移除已結束的節點（使用者按「移除」）。存活的節點不可移除，回傳 `false`。
-    pub fn remove(&mut self, id: &str) -> bool {
-        let Some(i) = self.nodes.iter().position(|n| n.id == id && !n.alive) else {
-            return false;
-        };
-        self.nodes.remove(i);
-        true
-    }
-
     /// 快照的「未歸類」區：存活、不屬於任何工作區、且不在忽略清單中的節點。
     /// 已結束的未歸類節點沒有可用的操作，不列入。
     pub fn unclassified<'a>(&'a self, ignored: &'a [String]) -> impl Iterator<Item = &'a SessionNode> {
@@ -693,20 +684,6 @@ mod tests {
         assert!(!cfg.nodes.contains_key("iterm2:GONE"));
         assert!(cfg.nodes.contains_key("iterm2:NAMED"));
         assert!(cfg.nodes.contains_key("iterm2:A"));
-    }
-
-    #[test]
-    fn only_exited_nodes_can_be_removed() {
-        let mut reg = Registry::new();
-        let mut cfg = config();
-        let procs = Procs::default().with("ttys001", 11, SessionKind::Zsh, Some(WS_A));
-        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
-
-        assert!(!reg.remove("iterm2:A"));
-        assert!(!reg.remove("iterm2:NOPE"));
-        reg.nodes[0].alive = false;
-        assert!(reg.remove("iterm2:A"));
-        assert!(reg.nodes().is_empty());
     }
 
     #[test]

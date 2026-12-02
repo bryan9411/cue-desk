@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
-import { reopenSession } from "../../ipc/api"
 import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionNode } from "../../types"
 import { kindLabel, WaitingEdge } from "../sidebar/SessionNode"
@@ -21,17 +20,16 @@ const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 const CARD_CLASS =
   "relative flex w-full flex-col gap-1.5 rounded-lg border-border-subtle bg-surface p-3 text-left shadow-panel [border-style:var(--border-style)] [border-width:var(--border-width)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-selected"
 
-/** 已關閉的桌卡淡化；拖曳懸停時加上虛線外框，不能放下時改用警示色。 */
-function cardClass(exited: boolean, dragOver: boolean, rejected: boolean): string {
-  const base = exited ? `${CARD_CLASS} opacity-55` : CARD_CLASS
-  if (!dragOver) return base
+/** 拖曳懸停時加上虛線外框，不能放下時改用警示色。 */
+function cardClass(dragOver: boolean, rejected: boolean): string {
+  if (!dragOver) return CARD_CLASS
   const color = rejected ? "outline-status-waiting" : "outline-accent"
-  return `${base} outline-1 outline-offset-2 outline-dashed ${color}`
+  return `${CARD_CLASS} outline-1 outline-offset-2 outline-dashed ${color}`
 }
 
 /**
  * 編輯室舞台上的一張工作桌：狀態、類型、名稱與位置提示。
- * 點擊聚焦終端機，已關閉的則重新開啟；也是拖檔派工的落點，規則與側邊欄節點相同。
+ * 點擊聚焦終端機；也是拖檔派工的落點，規則與側邊欄節點相同。
  */
 export function DeskCard({ node }: { node: SessionNode }) {
   const caps = useCue(selectCapabilities)
@@ -48,7 +46,6 @@ export function DeskCard({ node }: { node: SessionNode }) {
     useCue.getState().setDropFeedback(null)
   }, [dropFeedback])
 
-  const exited = node.status === "exited"
   const name = node.label ?? node.defaultName
   const dropRejection = dragOver ? predictDispatch(caps, node) : null
 
@@ -59,8 +56,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
   function handleClick() {
     run(async () => {
       setMessage(null)
-      if (exited) await reopenSession(node.id)
-      else await focusAndRemember(node.id)
+      await focusAndRemember(node.id)
     }, showError)
   }
 
@@ -83,8 +79,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
         type="button"
         onClick={handleClick}
         aria-busy={pending || undefined}
-        title={exited ? "已關閉，點擊重新開啟" : undefined}
-        className={cardClass(exited, dragOver, dropRejection !== null)}
+        className={cardClass(dragOver, dropRejection !== null)}
       >
         {node.status === "waiting" && <WaitingEdge className="inset-y-3" />}
         <span className="flex items-center gap-2">
