@@ -35,6 +35,7 @@ function snap(tag: string): Snapshot {
       fallback: null,
     },
     preferredOpenMode: null,
+    statusRevision: 0,
   }
 }
 
@@ -151,7 +152,7 @@ describe("onStatusUpdate", () => {
     onStatusUpdate((u) => got.push(u))
     await flush()
     expect(mocks.listen).toHaveBeenCalledWith("session-status-update", expect.any(Function))
-    const update: StatusUpdate = { sessionId: "iterm2:A", status: "waiting" }
+    const update: StatusUpdate = { sessionId: "iterm2:A", status: "waiting", revision: 1 }
     mocks.handlers[0]({ payload: update })
     expect(got).toEqual([update])
   })
@@ -161,7 +162,7 @@ describe("onStatusUpdate", () => {
     const stop = onStatusUpdate((u) => got.push(u))
     await flush()
     stop()
-    mocks.handlers[0]({ payload: { sessionId: "iterm2:A", status: "done" } })
+    mocks.handlers[0]({ payload: { sessionId: "iterm2:A", status: "done", revision: 2 } })
     expect(got).toEqual([])
     expect(mocks.unlisten).toHaveBeenCalledTimes(1)
   })

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import type { BackendInfo, SessionNode, Snapshot, Workspace } from "../types"
+import type { BackendInfo, SessionNode, Snapshot, Status, StatusUpdate, Workspace } from "../types"
 import { selectUnclassified, selectWorkspaceGroups, useCue } from "../store/useCue"
 
 const backend: BackendInfo = {
@@ -38,7 +38,15 @@ function node(id: string, workspaceId: string | null, windowId: number, tabIndex
 }
 
 function snapshot(partial: Partial<Snapshot> = {}): Snapshot {
-  return { workspaces: [], sessions: [], unclassified: [], backend, preferredOpenMode: null, ...partial }
+  return {
+    workspaces: [],
+    sessions: [],
+    unclassified: [],
+    backend,
+    preferredOpenMode: null,
+    statusRevision: 0,
+    ...partial,
+  }
 }
 
 describe("applySnapshot", () => {
@@ -47,6 +55,7 @@ describe("applySnapshot", () => {
       workspaces: [],
       sessions: {},
       unclassified: [],
+      statusSync: { snapshotRevision: 0, nodeRevisions: {}, pending: [] },
       backend: null,
       preferredOpenMode: null,
       lastError: null,
@@ -162,15 +171,41 @@ describe("applyBranchUpdate", () => {
   })
 })
 
+function update(sessionId: string, status: Status, revision: number): StatusUpdate {
+  return { sessionId, status, revision }
+}
+
+function apply(sessionId: string, status: Status, revision: number) {
+  useCue.getState().applyStatusUpdate(update(sessionId, status, revision))
+}
+
+function applySnap(statusRevision: number, ...nodes: SessionNode[]) {
+  useCue.getState().applySnapshot(snapshot({ sessions: nodes, statusRevision }))
+}
+
+function withStatus(n: SessionNode, status: Status): SessionNode {
+  return { ...n, status }
+}
+
+const statusOf = (id: string) => useCue.getState().sessions[id]?.status
+
+function resetStatuses() {
+  useCue.setState({
+    sessions: {},
+    previousStatus: {},
+    statusSync: { snapshotRevision: 0, nodeRevisions: {}, pending: [] },
+  })
+}
+
 describe("applyStatusUpdate", () => {
   beforeEach(() => {
-    useCue.setState({ sessions: {}, previousStatus: {} })
-    useCue.getState().applySnapshot(snapshot({ sessions: [node("a", "w", 1, 1), node("b", "w", 1, 2)] }))
+    resetStatuses()
+    applySnap(0, node("a", "w", 1, 1), node("b", "w", 1, 2))
   })
 
   it("更新節點狀態並記錄前一個狀態", () => {
-    useCue.getState().applyStatusUpdate("a", "running")
-    useCue.getState().applyStatusUpdate("a", "waiting")
+    apply("a", "running", 1)
+    apply("a", "waiting", 2)
     const s = useCue.getState()
     expect(s.sessions.a.status).toBe("waiting")
     expect(s.previousStatus).toEqual({ a: "running" })
@@ -178,27 +213,80 @@ describe("applyStatusUpdate", () => {
   })
 
   it("後端把 done 改回 idle 時同樣記錄前一個狀態", () => {
-    useCue.getState().applyStatusUpdate("a", "done")
-    useCue.getState().applyStatusUpdate("a", "idle")
+    apply("a", "done", 1)
+    apply("a", "idle", 2)
+    expect(statusOf("a")).toBe("idle")
+    expect(useCue.getState().previousStatus.a).toBe("done")
+  })
+
+  it("狀態相同時不改變節點，前一個狀態維持上一次的變動", () => {
+    apply("a", "running", 1)
+    const before = useCue.getState().sessions
+    apply("a", "running", 2)
+    expect(useCue.getState().sessions).toBe(before)
+    expect(useCue.getState().previousStatus).toEqual({ a: "idle" })
+  })
+
+  it("比同一節點已套用的事件舊時忽略", () => {
+    apply("a", "waiting", 3)
+    apply("a", "running", 2)
+    expect(statusOf("a")).toBe("waiting")
+  })
+
+  it("已反映在快照裡的事件忽略", () => {
+    applySnap(5, withStatus(node("a", "w", 1, 1), "waiting"))
+    apply("a", "running", 5)
+    expect(statusOf("a")).toBe("waiting")
+    apply("a", "done", 6)
+    expect(statusOf("a")).toBe("done")
+  })
+})
+
+describe("快照與狀態事件的先後", () => {
+  beforeEach(resetStatuses)
+
+  it("較舊的快照不蓋掉較新事件帶來的狀態", () => {
+    applySnap(1, withStatus(node("a", "w", 1, 1), "running"))
+    apply("a", "waiting", 2)
+    // 這份快照在事件之前組好，卻比事件晚到。
+    applySnap(1, withStatus(node("a", "w", 1, 1), "running"), node("b", "w", 1, 2))
+    expect(statusOf("a")).toBe("waiting")
+    expect(statusOf("b")).toBe("idle")
+  })
+
+  it("較新的快照照常取代事件帶來的狀態", () => {
+    applySnap(1, withStatus(node("a", "w", 1, 1), "running"))
+    apply("a", "waiting", 2)
+    applySnap(3, withStatus(node("a", "w", 1, 1), "idle"))
+    expect(statusOf("a")).toBe("idle")
+    expect(useCue.getState().statusSync.nodeRevisions).toEqual({})
+  })
+
+  it("初始快照之前收到的事件在快照套用後補上", () => {
+    apply("a", "waiting", 4)
+    expect(useCue.getState().statusSync.pending).toHaveLength(1)
+    applySnap(3, withStatus(node("a", "w", 1, 1), "running"))
     const s = useCue.getState()
-    expect(s.sessions.a.status).toBe("idle")
-    expect(s.previousStatus.a).toBe("done")
+    expect(s.sessions.a.status).toBe("waiting")
+    expect(s.previousStatus.a).toBe("running")
+    expect(s.statusSync.pending).toEqual([])
   })
 
-  it("狀態相同時不改變狀態，前一個狀態維持上一次的變動", () => {
-    useCue.getState().applyStatusUpdate("a", "running")
-    const before = useCue.getState()
-    useCue.getState().applyStatusUpdate("a", "running")
-    const after = useCue.getState()
-    expect(after.sessions).toBe(before.sessions)
-    expect(after.previousStatus).toEqual({ a: "idle" })
+  it("暫存的事件比快照舊、或節點不在快照裡時丟棄", () => {
+    apply("a", "waiting", 2)
+    apply("missing", "running", 5)
+    applySnap(3, withStatus(node("a", "w", 1, 1), "done"))
+    const s = useCue.getState()
+    expect(s.sessions.a.status).toBe("done")
+    expect(s.sessions.missing).toBeUndefined()
+    expect(s.statusSync.pending).toEqual([])
   })
 
-  it("不存在的節點直接丟棄", () => {
-    const before = useCue.getState()
-    useCue.getState().applyStatusUpdate("missing", "waiting")
-    const after = useCue.getState()
-    expect(after.sessions).toBe(before.sessions)
-    expect(after.previousStatus).toBe(before.previousStatus)
+  it("快照版本號不會倒退", () => {
+    applySnap(5, node("a", "w", 1, 1))
+    applySnap(2, node("a", "w", 1, 1))
+    expect(useCue.getState().statusSync.snapshotRevision).toBe(5)
+    apply("a", "running", 4)
+    expect(statusOf("a")).toBe("idle")
   })
 })

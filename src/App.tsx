@@ -18,7 +18,7 @@ function App() {
     // 偏好設定視窗修改開關時，主視窗經由事件即時更新。
     const stopUiPrefs = subscribeUiPrefs(setUiPrefs, reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
-    const stopStatuses = onStatusUpdate(({ sessionId, status }) => applyStatusUpdate(sessionId, status))
+    const stopStatuses = onStatusUpdate(applyStatusUpdate)
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {
       stopUiPrefs()

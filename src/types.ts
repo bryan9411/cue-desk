@@ -53,6 +53,8 @@ export interface BranchChange {
 export interface StatusUpdate {
   sessionId: string
   status: Status
+  /** 這次變動後的狀態版本號；用來和快照的 `statusRevision` 比較新舊。 */
+  revision: number
 }
 
 /** 後端支援的操作，前端依此停用不支援的功能。 */
@@ -88,6 +90,8 @@ export interface Snapshot {
   backend: BackendInfo
   /** 建立工作階段的預設開啟方式（設定的預設值，其次上次用過的）；都沒有時為 `null`。 */
   preferredOpenMode: OpenMode | null
+  /** 組快照當下的狀態版本號；版本號不大於它的狀態事件都已反映在這份快照裡。 */
+  statusRevision: number
 }
 
 /** Rust `CueError::kind()` 的固定代碼；`unknown` 為前端無法辨識的錯誤。 */

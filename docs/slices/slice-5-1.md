@@ -58,3 +58,19 @@
   - 側邊欄節點與編輯室卡片的燈號即時改變；`waiting` 節點加上低調強調（例如 `--status-waiting` 左側細線）。
   - 點擊節點聚焦後，後端會把 `done` 改回 `idle` 並 emit，前端不自行改狀態。
 - **驗證**：Vitest：`applyStatusUpdate` 記錄前一狀態；本機在既有 iTerm2 分頁執行 `~/.cue/bin/cue-notify running|waiting|done`，燈號即時改變，點擊 `done` 節點回到 `idle`。
+
+### 5-1-04 fix: 以狀態版本號排定事件與快照的先後
+- **UI**：否
+- **預計檔案**（7）：`src-tauri/src/registry.rs`、`src-tauri/src/state.rs`、`src/types.ts`、`src/store/useCue.ts`、`src/App.tsx`、`src/__tests__/useCue.test.ts`、`src/__tests__/events.test.ts`
+- **背景**：完整快照（`sessions-updated`、`get_snapshot`）與單一狀態事件（`session-status-update`）走不同管道，前端無從判斷新舊：
+  - 快照在 Hook 改狀態前組好、改狀態後才送出時，較舊的快照會把燈號蓋回去（下一輪探索才修正）。
+  - 啟動時狀態事件比初始快照先到，節點還不存在而被丟掉；初始快照又是改狀態前組的，且「上次送出的快照」剛好等於目前狀態時，燈號會停在錯的狀態直到下一次 Hook。
+- **實作重點**：
+  - `Registry` 加上單調遞增的狀態版本號：每次 `set_status_by_tty`、`acknowledge_done` 改變狀態時加一。切換後端清空登錄時**保留版本號**，否則前端會把新事件當成舊的。
+  - `StatusUpdate` 加 `revision`；`Snapshot` 加 `statusRevision`（組快照當下的版本號，與節點在同一把鎖內讀取）。
+  - 前端 store：
+    - 記錄已套用快照的最大版本號、各節點最後套用事件的版本號。
+    - 狀態事件版本號不大於已套用快照的版本號，或不大於該節點已套用的版本號時忽略。
+    - 節點尚不存在時暫存事件；下一份快照套用後，只補上版本號比快照新且節點存在的事件，其餘丟棄。
+    - 套用快照時，節點已套用過比快照新的事件就保留目前狀態，不被舊快照蓋掉。
+- **驗證**：`cargo test`：版本號遞增、切換後端後不歸零、快照帶出版本號；Vitest：舊事件忽略、舊快照不蓋掉較新的事件狀態、初始快照前的事件在快照後補上、比快照舊的暫存事件丟棄。

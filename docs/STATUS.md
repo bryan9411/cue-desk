@@ -133,6 +133,7 @@
   - [x] 5-1-01 feat: Unix Domain Socket Hook 伺服器
   - [x] 5-1-02 feat: cue-notify 輔助腳本
   - [x] 5-1-03 feat: 前端狀態燈號連動
+  - [x] 5-1-04 fix: 以狀態版本號排定事件與快照的先後
 - [ ] **slice-5-2 提示與通知** → `docs/slices/slice-5-2.md`
   - [ ] 5-2-01 feat: Web Audio 雙頻提示音
   - [ ] 5-2-02 feat: macOS 原生通知與點擊聚焦

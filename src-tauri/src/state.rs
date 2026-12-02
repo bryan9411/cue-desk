@@ -71,6 +71,8 @@ pub struct Snapshot {
     pub backend: BackendInfo,
     /// 建立工作階段 Modal 的預設開啟方式（`defaultOpenMode`，其次上次用過的）；都沒有時為 `None`。
     pub preferred_open_mode: Option<OpenMode>,
+    /// 組快照當下的狀態版本號；版本號不大於它的狀態事件都已反映在這份快照裡。
+    pub status_revision: u64,
 }
 
 /// 依設定檔與登錄組出快照（純函式，方便測試）。
@@ -100,6 +102,7 @@ pub fn build_snapshot(
         unclassified: registry.unclassified(&config.ignored).map(|n| n.id.clone()).collect(),
         backend,
         preferred_open_mode: config.preferred_open_mode(),
+        status_revision: registry.status_revision(),
     }
 }
 
@@ -212,7 +215,7 @@ impl AppState {
                 active.installed = next.installed;
             } else {
                 *active = next;
-                *registry = Registry::new();
+                registry.clear();
             }
         }
         self.trigger_discovery();
@@ -259,7 +262,8 @@ impl AppState {
 mod tests {
     use super::*;
     use crate::config::Workspace;
-    use crate::model::{Bounds, DiscoveredSession, SessionKey, SessionKind};
+    use crate::model::{Bounds, DiscoveredSession, SessionKey, SessionKind, Status};
+    use crate::registry::HookExtra;
     use crate::process::Foreground;
     use serde_json::json;
     use std::collections::HashMap;
@@ -322,6 +326,7 @@ mod tests {
             &roots,
             &mut config,
         );
+        registry.set_status_by_tty("ttys001", Status::Running, HookExtra::default());
 
         let snap = build_snapshot(&config, &registry, &HashMap::new(), backend_info());
         assert_eq!(snap.workspaces.len(), 1);
@@ -336,6 +341,7 @@ mod tests {
         assert_eq!(v["backend"]["installed"], json!({ "iterm2": true, "terminalApp": true }));
         assert_eq!(v["backend"]["fallback"], json!(null));
         assert_eq!(v["preferredOpenMode"], json!(null));
+        assert_eq!(v["statusRevision"], 1);
     }
 
     #[test]

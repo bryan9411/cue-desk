@@ -63,6 +63,8 @@ pub struct HookExtra {
 pub struct StatusUpdate {
     pub session_id: String,
     pub status: Status,
+    /// 這次變動後的狀態版本號；前端以此判斷它和快照誰比較新。
+    pub revision: u64,
 }
 
 impl SessionNode {
@@ -87,11 +89,24 @@ pub struct Registry {
     nodes: Vec<SessionNode>,
     /// 經由 Cue 聚焦過的視窗與最後聚焦時間，用來在多個候選視窗中挑選。
     focus_history: HashMap<WindowId, Instant>,
+    /// 狀態版本號：Hook 或聚焦每改變一次狀態就加一。快照與狀態事件走不同管道送到前端，
+    /// 抵達順序不一定等於發生順序，前端靠它丟掉較舊的一方。
+    status_revision: u64,
 }
 
 impl Registry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 清空節點與聚焦紀錄（切換後端時）。版本號保留，歸零的話前端會把之後的事件當成舊的而丟掉。
+    pub fn clear(&mut self) {
+        self.nodes.clear();
+        self.focus_history.clear();
+    }
+
+    pub fn status_revision(&self) -> u64 {
+        self.status_revision
     }
 
     pub fn nodes(&self) -> &[SessionNode] {
@@ -219,6 +234,7 @@ impl Registry {
         if status == Status::Exited {
             return Vec::new();
         }
+        let revision = self.status_revision + 1;
         let mut updates = Vec::new();
         for node in self.nodes.iter_mut().filter(|n| n.alive && n.tty == tty) {
             node.status = status;
@@ -228,7 +244,10 @@ impl Registry {
             if extra.transcript_path.is_some() {
                 node.hook.transcript_path.clone_from(&extra.transcript_path);
             }
-            updates.push(StatusUpdate { session_id: node.id.clone(), status });
+            updates.push(StatusUpdate { session_id: node.id.clone(), status, revision });
+        }
+        if !updates.is_empty() {
+            self.status_revision = revision;
         }
         updates
     }
@@ -237,7 +256,8 @@ impl Registry {
     pub fn acknowledge_done(&mut self, id: &str) -> Option<StatusUpdate> {
         let node = self.nodes.iter_mut().find(|n| n.id == id && n.status == Status::Done)?;
         node.status = Status::Idle;
-        Some(StatusUpdate { session_id: node.id.clone(), status: Status::Idle })
+        self.status_revision += 1;
+        Some(StatusUpdate { session_id: node.id.clone(), status: Status::Idle, revision: self.status_revision })
     }
 
     /// 依工作區根目錄重算所有節點的歸屬。已結束的節點以最後 cwd 歸屬，
@@ -794,7 +814,10 @@ mod tests {
         merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys002", 1, 2)], &procs);
 
         let updates = reg.set_status_by_tty("ttys001", Status::Waiting, extra(Some("s1"), Some("/t/a.jsonl")));
-        assert_eq!(updates, vec![StatusUpdate { session_id: "iterm2:A".into(), status: Status::Waiting }]);
+        assert_eq!(
+            updates,
+            vec![StatusUpdate { session_id: "iterm2:A".into(), status: Status::Waiting, revision: 1 }]
+        );
         let a = node(&reg, "iterm2:A");
         assert_eq!(a.status, Status::Waiting);
         assert_eq!(a.hook, extra(Some("s1"), Some("/t/a.jsonl")));
@@ -872,9 +895,45 @@ mod tests {
         reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
         assert_eq!(
             reg.acknowledge_done("iterm2:A"),
-            Some(StatusUpdate { session_id: "iterm2:A".into(), status: Status::Idle })
+            Some(StatusUpdate { session_id: "iterm2:A".into(), status: Status::Idle, revision: 3 })
         );
         assert_eq!(node(&reg, "iterm2:A").status, Status::Idle);
         assert_eq!(reg.acknowledge_done("iterm2:NOPE"), None);
+    }
+
+    #[test]
+    fn status_revision_advances_only_on_actual_changes() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys001", 1, 2)], &procs);
+        assert_eq!(reg.status_revision(), 0);
+
+        // 同一則 Hook 更新的多個節點共用一個版本號。
+        let updates = reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert!(updates.iter().all(|u| u.revision == 1));
+        assert_eq!(reg.status_revision(), 1);
+
+        assert!(reg.set_status_by_tty("ttys009", Status::Running, HookExtra::default()).is_empty());
+        assert_eq!(reg.acknowledge_done("iterm2:NOPE"), None);
+        assert_eq!(reg.status_revision(), 1);
+
+        assert_eq!(reg.acknowledge_done("iterm2:A").map(|u| u.revision), Some(2));
+        assert_eq!(reg.status_revision(), 2);
+    }
+
+    #[test]
+    fn clear_keeps_status_revision() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+        reg.record_focus(1);
+        reg.set_status_by_tty("ttys001", Status::Running, HookExtra::default());
+
+        reg.clear();
+        assert!(reg.nodes().is_empty());
+        assert!(reg.focus_history().is_empty());
+        assert_eq!(reg.status_revision(), 1);
     }
 }

@@ -8,6 +8,7 @@ import type {
   SessionNode,
   Snapshot,
   Status,
+  StatusUpdate,
   Workspace,
 } from "../types"
 
@@ -34,6 +35,21 @@ export interface DropFeedback {
   text: string
 }
 
+/**
+ * 判斷快照與狀態事件新舊所需的紀錄。兩者走不同管道送來，抵達順序不一定等於發生順序，
+ * 只靠版本號決定誰蓋過誰。
+ */
+export interface StatusSync {
+  /** 已套用快照中最大的狀態版本號；版本號不大於它的事件都已反映在快照裡。 */
+  snapshotRevision: number
+  /** 各節點最後套用的事件版本號（只留比快照新的）。 */
+  nodeRevisions: Record<string, number>
+  /** 節點還不在 store 時收到的事件（例如比初始快照先到），下一份快照套用後再補上。 */
+  pending: StatusUpdate[]
+}
+
+const EMPTY_STATUS_SYNC: StatusSync = { snapshotRevision: 0, nodeRevisions: {}, pending: [] }
+
 // 所有 session 狀態更新只經由 applySnapshot() 與 applyStatusUpdate()，不要在別處直接改 sessions。
 export interface CueState {
   /** 依設定檔順序的工作區。 */
@@ -47,6 +63,7 @@ export interface CueState {
    * （例如 running → waiting 才提示）。快照帶來的狀態不記錄。
    */
   previousStatus: Record<string, Status>
+  statusSync: StatusSync
   /** 尚未取得快照前為 `null`。 */
   backend: BackendInfo | null
   /** 建立工作階段 Modal 的預設開啟方式；沒有設定也沒用過時為 `null`。 */
@@ -74,8 +91,11 @@ export interface CueState {
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
-  /** 套用單一工作階段的狀態變動並記錄前一個狀態；節點不存在或狀態相同時不改變狀態。 */
-  applyStatusUpdate: (sessionId: string, status: Status) => void
+  /**
+   * 套用單一工作階段的狀態變動並記錄前一個狀態。比已套用的快照或事件舊時忽略；
+   * 節點還不存在時暫存到下一份快照。
+   */
+  applyStatusUpdate: (update: StatusUpdate) => void
   /** 套用單一工作區的分支變動；工作區不存在或值相同時不改變狀態。 */
   applyBranchUpdate: (change: BranchChange) => void
   setLastError: (error: CueError | null) => void
@@ -104,6 +124,7 @@ export const useCue = create<CueState>()((set) => ({
   sessions: {},
   unclassified: [],
   previousStatus: {},
+  statusSync: EMPTY_STATUS_SYNC,
   backend: null,
   preferredOpenMode: null,
   lastError: null,
@@ -117,27 +138,15 @@ export const useCue = create<CueState>()((set) => ({
   uiPrefs: null,
   recentSessionIds: [],
 
-  applySnapshot: (snapshot) => {
-    const sessions: Record<string, SessionNode> = {}
-    for (const node of snapshot.sessions) sessions[node.id] = node
-    set({
+  applySnapshot: (snapshot) =>
+    set((state) => ({
+      ...statusesFromSnapshot(state, snapshot),
       workspaces: snapshot.workspaces,
-      sessions,
       unclassified: snapshot.unclassified,
       backend: snapshot.backend,
       preferredOpenMode: snapshot.preferredOpenMode,
-    })
-  },
-  // 節點還沒出現在快照時直接丟棄，之後的快照會帶回後端記錄的狀態。
-  applyStatusUpdate: (sessionId, status) =>
-    set((state) => {
-      const node = state.sessions[sessionId]
-      if (!node || node.status === status) return state
-      return {
-        sessions: { ...state.sessions, [sessionId]: { ...node, status } },
-        previousStatus: { ...state.previousStatus, [sessionId]: node.status },
-      }
-    }),
+    })),
+  applyStatusUpdate: (update) => set((state) => withStatusUpdate(state, update)),
   applyBranchUpdate: ({ workspaceId, branch, detached }) =>
     set((state) => {
       const index = state.workspaces.findIndex((w) => w.id === workspaceId)
@@ -168,6 +177,62 @@ export const useCue = create<CueState>()((set) => ({
       return { recentSessionIds: [id, ...rest].slice(0, RECENT_FOCUS_LIMIT) }
     }),
 }))
+
+// ---- 快照與狀態事件的合併 ----
+
+type StatusSlice = Pick<CueState, "sessions" | "previousStatus" | "statusSync">
+
+/** 套用一則狀態事件；沒有任何變動時回傳原本的 `slice`。 */
+function withStatusUpdate(slice: StatusSlice, update: StatusUpdate): StatusSlice {
+  const { sessions, previousStatus, statusSync } = slice
+  if (update.revision <= statusSync.snapshotRevision) return slice
+  const node = sessions[update.sessionId]
+  if (!node) {
+    return { sessions, previousStatus, statusSync: { ...statusSync, pending: [...statusSync.pending, update] } }
+  }
+  const appliedRevision = statusSync.nodeRevisions[update.sessionId] ?? 0
+  if (update.revision <= appliedRevision) return slice
+  const nextSync = {
+    ...statusSync,
+    nodeRevisions: { ...statusSync.nodeRevisions, [update.sessionId]: update.revision },
+  }
+  if (node.status === update.status) return { sessions, previousStatus, statusSync: nextSync }
+  return {
+    sessions: { ...sessions, [update.sessionId]: { ...node, status: update.status } },
+    previousStatus: { ...previousStatus, [update.sessionId]: node.status },
+    statusSync: nextSync,
+  }
+}
+
+/**
+ * 以快照取代所有節點。已套用過比快照新的事件的節點保留事件帶來的狀態；
+ * 暫存的事件只補上比快照新、且節點已出現的，其餘丟棄。
+ */
+function statusesFromSnapshot(state: StatusSlice, snapshot: Snapshot): StatusSlice {
+  const { nodeRevisions, pending } = state.statusSync
+  const sessions: Record<string, SessionNode> = {}
+  const newerRevisions: Record<string, number> = {}
+  for (const node of snapshot.sessions) {
+    const applied = nodeRevisions[node.id]
+    const current = state.sessions[node.id]
+    if (current && applied !== undefined && applied > snapshot.statusRevision) {
+      sessions[node.id] = { ...node, status: current.status }
+      newerRevisions[node.id] = applied
+    } else {
+      sessions[node.id] = node
+    }
+  }
+  const statusSync: StatusSync = {
+    snapshotRevision: Math.max(state.statusSync.snapshotRevision, snapshot.statusRevision),
+    nodeRevisions: newerRevisions,
+    pending: [],
+  }
+  let slice: StatusSlice = { sessions, previousStatus: state.previousStatus, statusSync }
+  for (const update of pending) {
+    if (sessions[update.sessionId]) slice = withStatusUpdate(slice, update)
+  }
+  return slice
+}
 
 /** 聚焦工作階段，成功後記入最近聚焦紀錄；失敗時照原樣 reject。 */
 export async function focusAndRemember(id: string): Promise<void> {
