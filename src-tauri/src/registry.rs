@@ -3,7 +3,8 @@
 //! - 節點身分一律用 [`SessionKey`]；視窗序號、分頁序號只用於位置提示。
 //! - 消失的節點標為 `Exited` 並保留，直到使用者移除。iTerm2 重啟後所有 `unique ID`
 //!   都會改變，舊節點因此全部變成 `Exited`，新節點依歸屬規則重新認領，不做跨 ID 的猜測對應。
-//! - `Running`／`Waiting`／`Done` 只由 Hook 設定；合併只會在工作階段消失時改為 `Exited`。
+//! - `Running`／`Waiting`／`Done` 只由 Hook 設定；合併只會在工作階段消失時改為 `Exited`，
+//!   聚焦時 `Done` 回到 `Idle`。
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -44,6 +45,24 @@ pub struct SessionNode {
     pub tab_index: u32,
     /// 最近一次探索是否仍存在。
     pub alive: bool,
+    /// Hook 附帶的 CLI 資訊；只儲存，不送給前端。
+    #[serde(skip)]
+    pub hook: HookExtra,
+}
+
+/// Hook 訊息附帶的選用欄位。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HookExtra {
+    pub cli_session_id: Option<String>,
+    pub transcript_path: Option<String>,
+}
+
+/// 單一工作階段的狀態變動（`session-status-update` 事件內容）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusUpdate {
+    pub session_id: String,
+    pub status: Status,
 }
 
 impl SessionNode {
@@ -161,6 +180,7 @@ impl Registry {
                     window_index: d.window_index,
                     tab_index: d.tab_index,
                     alive: true,
+                    hook: HookExtra::default(),
                 });
             }
         }
@@ -168,6 +188,7 @@ impl Registry {
         for node in self.nodes.iter_mut().filter(|n| n.alive && !seen.contains(&n.key)) {
             node.alive = false;
             node.status = Status::Exited;
+            node.hook = HookExtra::default();
         }
 
         // 歸屬、標籤與名稱每輪重算。
@@ -188,6 +209,35 @@ impl Registry {
 
         let config_changed = sync_config(&self.nodes, config);
         MergeOutcome { nodes_changed: self.nodes != before, config_changed }
+    }
+
+    /// 套用 Hook 回報的狀態到 tty 相符的存活節點（`tty` 須已正規化），回傳要送給前端的更新。
+    ///
+    /// 找不到節點、或狀態為只能由探索設定的 `Exited` 時不做任何事。同一 tty 理論上只有一個節點，
+    /// 若有多個則全部更新。附帶欄位只覆蓋有值的部分。
+    pub fn set_status_by_tty(&mut self, tty: &str, status: Status, extra: HookExtra) -> Vec<StatusUpdate> {
+        if status == Status::Exited {
+            return Vec::new();
+        }
+        let mut updates = Vec::new();
+        for node in self.nodes.iter_mut().filter(|n| n.alive && n.tty == tty) {
+            node.status = status;
+            if extra.cli_session_id.is_some() {
+                node.hook.cli_session_id.clone_from(&extra.cli_session_id);
+            }
+            if extra.transcript_path.is_some() {
+                node.hook.transcript_path.clone_from(&extra.transcript_path);
+            }
+            updates.push(StatusUpdate { session_id: node.id.clone(), status });
+        }
+        updates
+    }
+
+    /// 使用者聚焦後把 `Done` 改回 `Idle`；狀態不是 `Done` 時回傳 `None`。
+    pub fn acknowledge_done(&mut self, id: &str) -> Option<StatusUpdate> {
+        let node = self.nodes.iter_mut().find(|n| n.id == id && n.status == Status::Done)?;
+        node.status = Status::Idle;
+        Some(StatusUpdate { session_id: node.id.clone(), status: Status::Idle })
     }
 
     /// 依工作區根目錄重算所有節點的歸屬。已結束的節點以最後 cwd 歸屬，
@@ -725,5 +775,106 @@ mod tests {
         merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
         assert!(reg.focus_history().contains_key(&101));
         assert!(!reg.focus_history().contains_key(&102));
+    }
+
+    fn extra(cli_session_id: Option<&str>, transcript_path: Option<&str>) -> HookExtra {
+        HookExtra {
+            cli_session_id: cli_session_id.map(str::to_string),
+            transcript_path: transcript_path.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn hook_status_updates_alive_node_with_matching_tty() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default()
+            .with("ttys001", 11, SessionKind::Claude, Some(WS_A))
+            .with("ttys002", 12, SessionKind::Zsh, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys002", 1, 2)], &procs);
+
+        let updates = reg.set_status_by_tty("ttys001", Status::Waiting, extra(Some("s1"), Some("/t/a.jsonl")));
+        assert_eq!(updates, vec![StatusUpdate { session_id: "iterm2:A".into(), status: Status::Waiting }]);
+        let a = node(&reg, "iterm2:A");
+        assert_eq!(a.status, Status::Waiting);
+        assert_eq!(a.hook, extra(Some("s1"), Some("/t/a.jsonl")));
+        assert_eq!(node(&reg, "iterm2:B").status, Status::Idle);
+
+        // 沒帶附帶欄位的訊息不清掉先前的值。
+        reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert_eq!(node(&reg, "iterm2:A").hook, extra(Some("s1"), Some("/t/a.jsonl")));
+    }
+
+    #[test]
+    fn hook_status_survives_next_discovery_round() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+        reg.set_status_by_tty("ttys001", Status::Running, HookExtra::default());
+
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+        assert_eq!(node(&reg, "iterm2:A").status, Status::Running);
+    }
+
+    #[test]
+    fn hook_status_for_unknown_tty_or_exited_node_is_dropped() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+        reg.set_status_by_tty("ttys001", Status::Running, extra(Some("s1"), None));
+
+        assert!(reg.set_status_by_tty("ttys009", Status::Running, HookExtra::default()).is_empty());
+
+        merge(&mut reg, &mut cfg, &[], &procs);
+        assert!(reg.set_status_by_tty("ttys001", Status::Waiting, HookExtra::default()).is_empty());
+        let a = node(&reg, "iterm2:A");
+        assert_eq!(a.status, Status::Exited);
+        assert_eq!(a.hook, HookExtra::default());
+    }
+
+    #[test]
+    fn hook_cannot_set_exited() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+
+        assert!(reg.set_status_by_tty("ttys001", Status::Exited, HookExtra::default()).is_empty());
+        let a = node(&reg, "iterm2:A");
+        assert!(a.alive);
+        assert_eq!(a.status, Status::Idle);
+    }
+
+    #[test]
+    fn duplicate_tty_updates_every_matching_node() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1), iterm("B", "ttys001", 1, 2)], &procs);
+
+        let updates = reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert_eq!(updates.len(), 2);
+    }
+
+    #[test]
+    fn acknowledging_done_returns_to_idle_only_from_done() {
+        let mut reg = Registry::new();
+        let mut cfg = config();
+        let procs = Procs::default().with("ttys001", 11, SessionKind::Claude, Some(WS_A));
+        merge(&mut reg, &mut cfg, &[iterm("A", "ttys001", 1, 1)], &procs);
+
+        reg.set_status_by_tty("ttys001", Status::Waiting, HookExtra::default());
+        assert_eq!(reg.acknowledge_done("iterm2:A"), None);
+        assert_eq!(node(&reg, "iterm2:A").status, Status::Waiting);
+
+        reg.set_status_by_tty("ttys001", Status::Done, HookExtra::default());
+        assert_eq!(
+            reg.acknowledge_done("iterm2:A"),
+            Some(StatusUpdate { session_id: "iterm2:A".into(), status: Status::Idle })
+        );
+        assert_eq!(node(&reg, "iterm2:A").status, Status::Idle);
+        assert_eq!(reg.acknowledge_done("iterm2:NOPE"), None);
     }
 }

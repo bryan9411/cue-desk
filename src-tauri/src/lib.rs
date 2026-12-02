@@ -7,6 +7,7 @@ pub mod discovery;
 pub mod dispatch;
 pub mod error;
 pub mod git;
+pub mod hook;
 pub mod layout;
 pub mod menu;
 pub mod model;
@@ -106,6 +107,7 @@ pub fn run() {
             });
             appearance::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
+            hook::start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -117,6 +119,7 @@ pub fn run() {
             window_state::save_now(handle);
             windows::save_now(handle);
             handle.state::<AppState>().flush_config();
+            hook::remove_socket();
         }
     });
 }

@@ -15,6 +15,7 @@ use crate::custom_themes::{CustomTheme, CustomThemeStore, CUSTOM_THEMES_CHANGED}
 use crate::discovery;
 use crate::dispatch;
 use crate::error::CueError;
+use crate::hook;
 use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
 use crate::model::{SessionKey, SessionKind, Status};
@@ -262,7 +263,7 @@ pub async fn open_prefs(app: AppHandle, tab: Option<PrefsTab>) -> Result<(), Cue
     windows::open_prefs(&app, tab)
 }
 
-/// 聚焦工作階段。已結束的節點回傳 `SessionExited`。
+/// 聚焦工作階段，成功後 `Done` 回到 `Idle`。已結束的節點回傳 `SessionExited`。
 #[tauri::command]
 pub async fn focus_session(app: AppHandle, id: String) -> Result<(), CueError> {
     let state = app.state::<AppState>();
@@ -278,7 +279,14 @@ pub async fn focus_session(app: AppHandle, id: String) -> Result<(), CueError> {
     tauri::async_runtime::spawn_blocking(move || backend.focus(&key))
         .await
         .map_err(|e| CueError::Io(format!("聚焦工作異常結束：{e}")))??;
-    lock(&state.registry).record_focus(window_id);
+    let acknowledged = {
+        let mut registry = lock(&state.registry);
+        registry.record_focus(window_id);
+        registry.acknowledge_done(&id)
+    };
+    if let Some(update) = acknowledged {
+        hook::emit_status(&app, &update);
+    }
     Ok(())
 }
 
@@ -921,6 +929,7 @@ mod tests {
             window_index: 1,
             tab_index: 1,
             alive: false,
+            hook: Default::default(),
         }
     }
 

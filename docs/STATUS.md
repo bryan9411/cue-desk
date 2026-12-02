@@ -130,7 +130,7 @@
 ## slice-5 Hook 與通知（M4）
 
 - [ ] **slice-5-1 Hook 通道** → `docs/slices/slice-5-1.md`
-  - [ ] 5-1-01 feat: Unix Domain Socket Hook 伺服器
+  - [x] 5-1-01 feat: Unix Domain Socket Hook 伺服器
   - [ ] 5-1-02 feat: cue-notify 輔助腳本
   - [ ] 5-1-03 feat: 前端狀態燈號連動
 - [ ] **slice-5-2 提示與通知** → `docs/slices/slice-5-2.md`

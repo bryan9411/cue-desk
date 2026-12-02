@@ -64,6 +64,7 @@ mod tests {
             window_index,
             tab_index: 1,
             alive: true,
+            hook: Default::default(),
         }
     }
 
