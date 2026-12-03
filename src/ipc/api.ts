@@ -145,6 +145,48 @@ export function rebuildMenu(sections: ThemeMenuSection[], current: string | null
   return call<void>("rebuild_menu", { sections, current })
 }
 
+/** 螢幕接上、拔除或排列改變時 Rust 送出的事件名稱，內容為螢幕數量。 */
+export const SCREENS_CHANGED = "screens-changed"
+
+/** 目前的螢幕數量。 */
+export async function getScreenCount(): Promise<number> {
+  const screens = await call<unknown[]>("get_screens")
+  return screens.length
+}
+
+/** 並排終端：把最前面的終端機視窗移到 Cue 右側。終端機未執行時以 `app_not_running` reject。 */
+export function arrangeBesideTerminal(): Promise<void> {
+  return call<void>("arrange_beside_terminal")
+}
+
+/** 把工作階段所在的整個視窗滿版送到螢幕 2 並聚焦。 */
+export function sendToScreen2(sessionId: string): Promise<void> {
+  return call<void>("send_to_screen2", { sessionId })
+}
+
+/** 把工作階段所在的整個視窗收回螢幕 1 並聚焦。 */
+export function returnToScreen1(sessionId: string): Promise<void> {
+  return call<void>("return_to_screen1", { sessionId })
+}
+
+/** 收攏視窗的結果。 */
+export interface GatherOutcome {
+  /** 實際收攏的視窗數。 */
+  gatheredWindows: number
+  /** 混裝了其他窗格而留在原位的視窗數。 */
+  mixedWindows: number
+}
+
+/** 只把這個工作區的專屬視窗收攏到螢幕 1。 */
+export function recallWorkspace(workspaceId: string): Promise<GatherOutcome> {
+  return call<GatherOutcome>("recall_workspace", { workspaceId })
+}
+
+/** 分頁整理：把所有工作區的專屬視窗收攏到螢幕 1。 */
+export function tidyTabs(): Promise<GatherOutcome> {
+  return call<GatherOutcome>("tidy_tabs")
+}
+
 /** 主視窗型態：窄版只有側邊欄，寬版多一個編輯室舞台。 */
 export type Layout = "narrow" | "wide"
 

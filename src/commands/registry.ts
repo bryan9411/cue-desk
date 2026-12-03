@@ -1,21 +1,23 @@
 // 指令面板可執行的所有指令：由目前的 store 狀態產生，搜尋時再依查詢排序、分組。
 import { revealItemInDir } from "@tauri-apps/plugin-opener"
 import { modeBlocker, OPEN_MODES } from "../components/CreateSessionModal"
-import { ARRANGE_UNAVAILABLE } from "../components/sidebar/BottomBar"
 import { pickAndAddWorkspace } from "../hooks/useAddWorkspace"
-import { openPrefs, setSoundEnabled, toggleLayout, type OpenMode } from "../ipc/api"
+import { arrangeBesideTerminal, openPrefs, setSoundEnabled, toggleLayout, type OpenMode } from "../ipc/api"
 import { queryTerms, rankByQuery, type Ranked } from "../lib/fuzzy"
 import {
   focusAndRemember,
   groupByWorkspace,
+  isLive,
   pickUnclassified,
   selectCapabilities,
+  selectHasSecondScreen,
   useCue,
   type CueState,
 } from "../store/useCue"
 import { commitTheme, previewTheme } from "../themes/engine"
 import { allThemes, customThemeDefs } from "../themes/registry"
 import type { SessionNode, Workspace } from "../types"
+import { moveToScreen1, moveToScreen2, tidyAllWindows } from "./arrange"
 
 export const SESSION_GROUP = "工作階段"
 export const WORKSPACE_GROUP = "工作區"
@@ -24,6 +26,8 @@ export const ACTION_GROUP = "動作"
 const NO_WORKSPACE = "請先新增工作區"
 const NO_BACKEND = "尚未取得終端機狀態"
 const NO_LIVE_SESSION = "這個工作區沒有開著的工作階段"
+const ONE_SCREEN = "只有一個螢幕"
+const NO_RECENT_SESSION = "請先從 Cue 聚焦一個工作階段"
 const PREFS_LOADING = "尚未取得設定"
 
 const UNCLASSIFIED_NAME = "未歸類"
@@ -56,10 +60,6 @@ export interface CommandSection {
 
 function sessionName(node: SessionNode): string {
   return node.label ?? node.defaultName
-}
-
-function isLive(node: SessionNode): boolean {
-  return node.status !== "exited"
 }
 
 /** 最近聚焦過、且仍符合條件的第一個工作階段。 */
@@ -151,22 +151,50 @@ function createSessionCommands(state: CueState, workspace: Workspace | null): Co
   }))
 }
 
-/** 整理終端機視窗的動作，需要雙螢幕功能，目前一律停用。 */
-function arrangeCommands(): Command[] {
-  const items: [string, string, string[]][] = [
-    ["tile", "並排終端", ["排列", "視窗"]],
-    ["tidy-tabs", "分頁整理", ["整理", "分頁"]],
-    ["send-to-screen-2", "送往螢幕 2", ["螢幕", "雙螢幕", "對照"]],
-    ["recall-to-screen-1", "收回螢幕 1", ["螢幕", "雙螢幕", "收回"]],
-  ]
-  return items.map(([id, title, keywords]) => ({
-    id,
+function screenMoveBlocker(state: CueState, session: SessionNode | null): string | undefined {
+  if (!selectHasSecondScreen(state)) return ONE_SCREEN
+  return session ? undefined : NO_RECENT_SESSION
+}
+
+/** 整理終端機視窗的動作；換螢幕的對象是最近透過 Cue 聚焦、還開著的工作階段。 */
+function arrangeCommands(state: CueState): Command[] {
+  const session = mostRecent(state, isLive)
+  const screenMove = {
     group: ACTION_GROUP,
-    title,
-    keywords,
-    disabledReason: ARRANGE_UNAVAILABLE,
-    run: noop,
-  }))
+    detail: session ? sessionName(session) : undefined,
+    disabledReason: screenMoveBlocker(state, session),
+  }
+  return [
+    {
+      id: "tile",
+      group: ACTION_GROUP,
+      title: "並排終端",
+      keywords: ["排列", "視窗"],
+      run: arrangeBesideTerminal,
+    },
+    {
+      id: "tidy-tabs",
+      group: ACTION_GROUP,
+      title: "分頁整理",
+      keywords: ["整理", "分頁"],
+      disabledReason: state.workspaces.length > 0 ? undefined : NO_WORKSPACE,
+      run: tidyAllWindows,
+    },
+    {
+      ...screenMove,
+      id: "send-to-screen-2",
+      title: "送往螢幕 2",
+      keywords: ["螢幕", "雙螢幕", "對照"],
+      run: session ? () => moveToScreen2(session) : noop,
+    },
+    {
+      ...screenMove,
+      id: "recall-to-screen-1",
+      title: "收回螢幕 1",
+      keywords: ["螢幕", "雙螢幕", "收回"],
+      run: session ? () => moveToScreen1(session) : noop,
+    },
+  ]
 }
 
 async function toggleLayoutOnly(): Promise<void> {
@@ -194,7 +222,7 @@ function actionCommands(state: CueState): Command[] {
       run: pickAndAddWorkspace,
     },
     ...createSessionCommands(state, workspace),
-    ...arrangeCommands(),
+    ...arrangeCommands(state),
     {
       id: "toggle-layout",
       group: ACTION_GROUP,

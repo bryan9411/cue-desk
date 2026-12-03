@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
+import { moveToScreen2 } from "../../commands/arrange"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
 import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionNode } from "../../types"
+import { SendToScreenButton } from "../SendToScreenButton"
 import { kindLabel, WaitingEdge } from "../sidebar/SessionNode"
 import { DropHint } from "../sidebar/DropHint"
 import { StatusLight, statusText } from "../StatusLight"
@@ -54,11 +56,19 @@ export function DeskCard({ node }: { node: SessionNode }) {
     setMessage({ tone: "error", text: error.message })
   }
 
-  function handleClick() {
+  function runAction(action: () => Promise<void>) {
     run(async () => {
       setMessage(null)
-      await focusAndRemember(node.id)
+      await action()
     }, showError)
+  }
+
+  function handleClick() {
+    runAction(() => focusAndRemember(node.id))
+  }
+
+  function sendToScreen2() {
+    runAction(() => moveToScreen2(node))
   }
 
   function renderFeedback() {
@@ -75,7 +85,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
   }
 
   return (
-    <li data-drop-target={dropTarget} className="flex min-w-0 flex-col gap-1.5">
+    <li data-drop-target={dropTarget} className="group/session relative flex min-w-0 flex-col gap-1.5">
       <button
         type="button"
         onClick={handleClick}
@@ -98,6 +108,7 @@ export function DeskCard({ node }: { node: SessionNode }) {
           {node.locationHint}
         </span>
       </button>
+      <SendToScreenButton node={node} disabled={pending} onSend={sendToScreen2} className="top-2 right-2" />
       {renderFeedback()}
     </li>
   )

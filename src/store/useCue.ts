@@ -95,6 +95,10 @@ export interface CueState {
   uiPrefs: UiPrefs | null
   /** 透過 Cue 聚焦過的工作階段 id，最近的在前。在終端機裡直接切換的不會記錄。 */
   recentSessionIds: string[]
+  /** 螢幕數量；尚未取得前視為一個，雙螢幕操作先不顯示。 */
+  screenCount: number
+  /** 最近一次收攏視窗後要告訴使用者的事，顯示在底部控制列；沒有時為 `null`。 */
+  arrangeNotice: string | null
 
   /** 以 Rust 送來的完整快照取代目前狀態。 */
   applySnapshot: (snapshot: Snapshot) => void
@@ -124,6 +128,8 @@ export interface CueState {
   setUiPrefs: (uiPrefs: UiPrefs) => void
   /** 把工作階段移到最近聚焦紀錄的最前面。 */
   noteSessionFocused: (id: string) => void
+  setScreenCount: (screenCount: number) => void
+  setArrangeNotice: (arrangeNotice: string | null) => void
 }
 
 export const useCue = create<CueState>()((set, get) => ({
@@ -144,6 +150,8 @@ export const useCue = create<CueState>()((set, get) => ({
   layout: currentLayout(),
   uiPrefs: null,
   recentSessionIds: [],
+  screenCount: 1,
+  arrangeNotice: null,
 
   applySnapshot: (snapshot) =>
     set((state) => ({
@@ -189,6 +197,8 @@ export const useCue = create<CueState>()((set, get) => ({
       const rest = state.recentSessionIds.filter((recent) => recent !== id)
       return { recentSessionIds: [id, ...rest].slice(0, RECENT_FOCUS_LIMIT) }
     }),
+  setScreenCount: (screenCount) => set({ screenCount }),
+  setArrangeNotice: (arrangeNotice) => set({ arrangeNotice }),
 }))
 
 // ---- 快照與狀態事件的合併 ----
@@ -315,6 +325,14 @@ const unclassifiedMemo = memoizeLast(pickUnclassified)
 
 /** 依工作區分組並排序的節點。 */
 export const selectWorkspaceGroups = (s: CueState): WorkspaceGroup[] => groupMemo(s.workspaces, s.sessions)
+
+/** 工作階段是否還開著。 */
+export function isLive(node: SessionNode): boolean {
+  return node.status !== "exited"
+}
+
+/** 是否有第二個螢幕可以送過去。 */
+export const selectHasSecondScreen = (s: CueState): boolean => s.screenCount > 1
 
 /** 目前後端支援的操作；尚未取得快照前為 `null`。 */
 export const selectCapabilities = (s: CueState): Capabilities | null => s.backend?.capabilities ?? null

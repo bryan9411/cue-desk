@@ -1,19 +1,17 @@
-import { openPrefs, setSoundEnabled } from "../../ipc/api"
+import { tidyAllWindows } from "../../commands/arrange"
+import { usePendingTask } from "../../hooks/usePendingTask"
+import { arrangeBesideTerminal, openPrefs, setSoundEnabled } from "../../ipc/api"
 import { selectSoundEnabled, useCue } from "../../store/useCue"
 import type { BackendInfo } from "../../types"
-import { Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
-
-/** 整理終端機視窗的動作尚未提供時的說明，指令面板的同一組指令也顯示這句。 */
-export const ARRANGE_UNAVAILABLE = "將於雙螢幕功能完成後提供"
+import { Close, Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
 
 const BACKEND_NAME = { iterm2: "iTerm2", terminal: "終端機" } as const
 
-// 尚未提供的按鈕用 aria-disabled 而不是 disabled：仍可聚焦、滑鼠移上去看得到 title 說明。
 const TEXT_BUTTON_CLASS =
-  "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-border-subtle px-2 py-1 text-[12px] leading-4 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring aria-disabled:cursor-default aria-disabled:text-muted aria-disabled:hover:bg-transparent"
+  "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-border-subtle px-2 py-1 text-[12px] leading-4 text-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
 
 const ICON_BUTTON_CLASS =
-  "rounded-sm p-1 text-muted hover:bg-surface hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
+  "rounded-sm p-1 text-muted hover:bg-surface hover:text-primary focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
 
 /** 指定 iTerm2 卻沒有安裝時，狀態點改用提醒色並說明原因。 */
 function backendDotClass(backend: BackendInfo): string {
@@ -100,20 +98,79 @@ function SettingsButton() {
   )
 }
 
+/** 並排終端與分頁整理；兩者都會移動視窗，一次只執行一個。 */
+function ArrangeButtons() {
+  const reportError = useCue((s) => s.reportError)
+  const { pending, run } = usePendingTask()
+
+  function handleArrangeBeside() {
+    run(arrangeBesideTerminal, reportError)
+  }
+
+  function handleTidy() {
+    run(tidyAllWindows, reportError)
+  }
+
+  return (
+    <div className="flex gap-1.5">
+      <button
+        type="button"
+        onClick={handleArrangeBeside}
+        disabled={pending}
+        title="把最前面的終端機視窗移到 Cue 右側"
+        className={TEXT_BUTTON_CLASS}
+      >
+        <Columns size={14} className="shrink-0" />
+        <span className="truncate">並排終端</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleTidy}
+        disabled={pending}
+        title="依工作區把終端機視窗收攏到螢幕 1"
+        className={TEXT_BUTTON_CLASS}
+      >
+        <Tabs size={14} className="shrink-0" />
+        <span className="truncate">分頁整理</span>
+      </button>
+    </div>
+  )
+}
+
+/** 收攏視窗後的說明，例如有視窗留在原位。 */
+function ArrangeNotice() {
+  const notice = useCue((s) => s.arrangeNotice)
+  const setArrangeNotice = useCue((s) => s.setArrangeNotice)
+  if (!notice) return null
+
+  function handleDismiss() {
+    setArrangeNotice(null)
+  }
+
+  return (
+    <div className="mt-1.5 flex items-start gap-1 text-[12px] leading-4 text-muted">
+      <p role="status" className="min-w-0 flex-1 py-0.5">
+        {notice}
+      </p>
+      <button
+        type="button"
+        onClick={handleDismiss}
+        aria-label="關閉說明"
+        title="關閉說明"
+        className={ICON_BUTTON_CLASS}
+      >
+        <Close size={12} />
+      </button>
+    </div>
+  )
+}
+
 /** 側邊欄底部的控制列：上排是整理終端機視窗的動作，下排是終端機狀態與常用開關。 */
 export function BottomBar() {
   return (
     <div className="shrink-0 border-t border-border-subtle px-2 pt-2 pb-1.5">
-      <div className="flex gap-1.5">
-        <button type="button" aria-disabled="true" title={ARRANGE_UNAVAILABLE} className={TEXT_BUTTON_CLASS}>
-          <Columns size={14} className="shrink-0" />
-          <span className="truncate">並排終端</span>
-        </button>
-        <button type="button" aria-disabled="true" title={ARRANGE_UNAVAILABLE} className={TEXT_BUTTON_CLASS}>
-          <Tabs size={14} className="shrink-0" />
-          <span className="truncate">分頁整理</span>
-        </button>
-      </div>
+      <ArrangeButtons />
+      <ArrangeNotice />
       <div className="mt-1.5 flex items-center gap-1">
         <TerminalStatus />
         <SoundToggle />

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { moveToScreen1, moveToScreen2 } from "../../commands/arrange"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
 import { closeSession, renameSession, splitZsh, type SplitDirection } from "../../ipc/api"
-import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
+import { focusAndRemember, isLive, selectCapabilities, selectHasSecondScreen, useCue } from "../../store/useCue"
 import type { CueError, SessionKind, SessionNode as Node } from "../../types"
 import { ContextMenu, useContextMenu, type MenuEntry } from "../ContextMenu"
+import { SendToScreenButton } from "../SendToScreenButton"
 import { StatusLight } from "../StatusLight"
 import { DropHint } from "./DropHint"
 import { RenameField } from "./RenameField"
@@ -69,6 +71,7 @@ interface Props {
  */
 export function SessionNode({ node, detail, withMenu = true, children }: Props) {
   const caps = useCue(selectCapabilities)
+  const hasSecondScreen = useCue(selectHasSecondScreen)
   const [message, setMessage] = useState<Message | null>(null)
   const { pending, run } = usePendingTask()
   const [renaming, setRenaming] = useState(false)
@@ -125,6 +128,14 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     runWithoutNotice(() => closeSession(node.id))
   }
 
+  function sendToScreen2() {
+    runWithoutNotice(() => moveToScreen2(node))
+  }
+
+  function returnToScreen1() {
+    runWithoutNotice(() => moveToScreen1(node))
+  }
+
   function split(direction: SplitDirection) {
     runAction(() => splitZsh(node.id, direction))
   }
@@ -167,12 +178,20 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
     note: caps?.rename ? undefined : "名稱只顯示在 Cue，終端機標題不變",
   }
 
+  const screenEntries: MenuEntry[] = [
+    { type: "separator" },
+    { type: "item", label: "送到螢幕 2 對照", onSelect: sendToScreen2 },
+    { type: "item", label: "收回螢幕 1", onSelect: returnToScreen1 },
+  ]
+  const showScreenEntries = hasSecondScreen && isLive(node)
+
   const entries: MenuEntry[] = [
     { type: "item", label: "聚焦", onSelect: focus },
     renameItem,
     { type: "separator" },
     { type: "item", label: "在右側補開同工作區 Zsh", note: splitNote, onSelect: () => split("right") },
     { type: "item", label: "在下方補開同工作區 Zsh", note: splitNote, onSelect: () => split("below") },
+    ...(showScreenEntries ? screenEntries : []),
     { type: "separator" },
     {
       type: "item",
@@ -210,7 +229,7 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
   const waitingEdge = node.status === "waiting" && <WaitingEdge className="inset-y-1" />
 
   return (
-    <li data-drop-target={dropTarget}>
+    <li data-drop-target={dropTarget} className="group/session relative">
       {renaming ? (
         <div className={`${ROW_CLASS} bg-surface`}>
           {waitingEdge}
@@ -244,6 +263,15 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
           </span>
           {secondLineText}
         </button>
+      )}
+      {!renaming && (
+        <SendToScreenButton
+          node={node}
+          disabled={pending}
+          onSend={sendToScreen2}
+          className="top-1.5 right-1.5"
+          {...menuTriggerProps}
+        />
       )}
       {children}
       {renderFeedback()}

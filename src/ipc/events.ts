@@ -4,8 +4,10 @@ import type { BranchChange, CueError, Snapshot, StatusUpdate } from "../types"
 import {
   CUSTOM_THEMES_CHANGED,
   getAutomationDenied,
+  getScreenCount,
   getSnapshot,
   getUiPrefs,
+  SCREENS_CHANGED,
   THEME_CHANGED,
   toCueError,
   UI_PREFS_CHANGED,
@@ -66,28 +68,17 @@ export function onCustomThemesChanged(handler: (themes: CustomTheme[]) => void):
   return subscribe(CUSTOM_THEMES_CHANGED, handler)
 }
 
-/**
- * 訂閱置頂、音效與通知開關：先訂閱 `ui-prefs-changed` 再取目前的開關，兩者之間的變動不會遺漏。
- * 若目前的開關回來之前已收到事件，事件較新，捨棄取回的值。
- */
+/** 訂閱置頂、音效與通知開關，並取得目前的開關。 */
 export function subscribeUiPrefs(onChange: (prefs: UiPrefs) => void, onError: (error: CueError) => void): () => void {
-  let cancelled = false
-  let receivedEvent = false
-  const stop = subscribe<UiPrefs>(UI_PREFS_CHANGED, (prefs) => {
-    receivedEvent = true
-    onChange(prefs)
-  })
-  getUiPrefs()
-    .then((prefs) => {
-      if (!cancelled && !receivedEvent) onChange(prefs)
-    })
-    .catch((e: unknown) => {
-      if (!cancelled) onError(toCueError(e))
-    })
-  return () => {
-    cancelled = true
-    stop()
-  }
+  return subscribeWithInitial((handler) => subscribe(UI_PREFS_CHANGED, handler), getUiPrefs, onChange, onError)
+}
+
+/** 訂閱螢幕數量，並取得目前的數量。 */
+export function subscribeScreenCount(
+  onChange: (count: number) => void,
+  onError: (error: CueError) => void,
+): () => void {
+  return subscribeWithInitial((handler) => subscribe(SCREENS_CHANGED, handler), getScreenCount, onChange, onError)
 }
 
 /** 訂閱 `menu-action`；取消方式同 `onSessionsUpdated`。 */
@@ -120,22 +111,24 @@ function subscribe<T>(name: string, handler: (payload: T) => void): () => void {
 }
 
 /**
- * 先訂閱事件再取初始快照，讓兩者之間的變動不會遺漏。
- * 若初始快照回來之前已收到事件，事件較新，捨棄初始快照。
+ * 先訂閱變動再取目前的值，兩者之間的變動不會遺漏。
+ * 若目前的值回來之前已收到變動，變動較新，捨棄取回的值。
  */
-export function subscribeSnapshots(
-  onSnapshot: (snapshot: Snapshot) => void,
+function subscribeWithInitial<T>(
+  subscribeChanges: (handler: (value: T) => void) => () => void,
+  getInitial: () => Promise<T>,
+  onChange: (value: T) => void,
   onError: (error: CueError) => void,
 ): () => void {
   let cancelled = false
-  let receivedEvent = false
-  const stop = onSessionsUpdated((snapshot) => {
-    receivedEvent = true
-    onSnapshot(snapshot)
+  let receivedChange = false
+  const stop = subscribeChanges((value) => {
+    receivedChange = true
+    onChange(value)
   })
-  getSnapshot()
-    .then((snapshot) => {
-      if (!cancelled && !receivedEvent) onSnapshot(snapshot)
+  getInitial()
+    .then((value) => {
+      if (!cancelled && !receivedChange) onChange(value)
     })
     .catch((e: unknown) => {
       if (!cancelled) onError(toCueError(e))
@@ -146,27 +139,25 @@ export function subscribeSnapshots(
   }
 }
 
-/**
- * 訂閱自動化權限狀態：先訂閱事件再取目前狀態，兩者之間的變動不會遺漏。
- * 若目前狀態回來之前已收到事件，事件較新，捨棄取回的狀態。
- */
-export function subscribeAutomation(onChange: (denied: boolean) => void): () => void {
-  let cancelled = false
-  let receivedEvent = false
-  function deliver(denied: boolean) {
-    receivedEvent = true
-    onChange(denied)
-  }
-  const stopDenied = subscribe(AUTOMATION_DENIED, () => deliver(true))
-  const stopGranted = subscribe(AUTOMATION_GRANTED, () => deliver(false))
-  getAutomationDenied()
-    .then((denied) => {
-      if (!cancelled && !receivedEvent) onChange(denied)
-    })
-    .catch(ignoreAutomationStatusError)
+/** 訂閱快照，並取得初始快照。 */
+export function subscribeSnapshots(
+  onSnapshot: (snapshot: Snapshot) => void,
+  onError: (error: CueError) => void,
+): () => void {
+  return subscribeWithInitial(onSessionsUpdated, getSnapshot, onSnapshot, onError)
+}
+
+/** 訂閱自動化權限是否被拒的兩個事件。 */
+function onAutomationChanged(handler: (denied: boolean) => void): () => void {
+  const stopDenied = subscribe(AUTOMATION_DENIED, () => handler(true))
+  const stopGranted = subscribe(AUTOMATION_GRANTED, () => handler(false))
   return () => {
-    cancelled = true
     stopDenied()
     stopGranted()
   }
+}
+
+/** 訂閱自動化權限是否被拒，並取得目前狀態。 */
+export function subscribeAutomation(onChange: (denied: boolean) => void): () => void {
+  return subscribeWithInitial(onAutomationChanged, getAutomationDenied, onChange, ignoreAutomationStatusError)
 }

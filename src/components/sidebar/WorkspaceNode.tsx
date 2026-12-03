@@ -1,6 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog"
 import { revealItemInDir } from "@tauri-apps/plugin-opener"
 import { useEffect, useId, useState } from "react"
+import { recallWorkspaceWindows } from "../../commands/arrange"
 import { createSession, removeWorkspace, setWorkspaceCollapsed } from "../../ipc/api"
 import { activeAiCount } from "../../lib/workspaceStats"
 import { useCue, type CueState } from "../../store/useCue"
@@ -58,6 +59,10 @@ export function WorkspaceNode({ workspace, sessions }: Props) {
     createSession(workspace.id, "zsh", null, "newWindow").catch(reportError)
   }
 
+  function recallWindows() {
+    recallWorkspaceWindows(workspace.id).catch(reportError)
+  }
+
   async function confirmAndRemove() {
     const ok = await ask(
       `「${workspace.name}」會從 Cue 的清單移除，不會刪除資料夾或其中任何檔案。\n\n其中的終端機會依目前所在的資料夾重新歸類。`,
@@ -74,6 +79,7 @@ export function WorkspaceNode({ workspace, sessions }: Props) {
     { type: "item", label: "新增工作階段…", onSelect: openCreate },
     { type: "item", label: "在 Finder 開啟", onSelect: revealInFinder },
     { type: "item", label: openZshLabel, onSelect: openZsh },
+    { type: "item", label: "只收回此工作區回螢幕 1", onSelect: recallWindows },
     { type: "separator" },
     { type: "item", label: "移除工作區…", note: "不會刪除任何檔案", onSelect: remove },
   ]

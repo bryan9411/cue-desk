@@ -156,12 +156,12 @@
 
 ## slice-7 雙螢幕與 iTerm2 Socket 精準分頁（M6）
 
-- [ ] **slice-7-1 螢幕座標與整窗調度** → `docs/slices/slice-7-1.md`
+- [x] **slice-7-1 螢幕座標與整窗調度** → `docs/slices/slice-7-1.md`
   - [x] 7-1-01 feat: 螢幕資訊與座標換算
   - [x] 7-1-02 feat: 並排終端
   - [x] 7-1-03 feat: 送到螢幕 2 與收回螢幕 1
   - [x] 7-1-04 feat: 工作區收回與分頁整理（整窗模式）
-  - [ ] 7-1-05 feat: 雙螢幕與整理操作的前端入口
+  - [x] 7-1-05 feat: 雙螢幕與整理操作的前端入口
 - [ ] **slice-7-2 iTerm2 Socket 引擎** → `docs/slices/slice-7-2.md`
   - [ ] 7-2-01 feat: iTerm2 API 最小協定子集
   - [ ] 7-2-02 feat: 取得 Cookie／Key 並建立 Socket 連線

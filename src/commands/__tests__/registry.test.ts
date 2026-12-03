@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   reveal: vi.fn(),
+  ask: vi.fn(),
 }))
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }))
@@ -11,9 +12,8 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ label: "main", setTheme: vi.fn(async () => {}) }),
 }))
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: mocks.reveal }))
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), ask: vi.fn(async () => false) }))
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), ask: mocks.ask }))
 
-import { ARRANGE_UNAVAILABLE } from "../../components/sidebar/BottomBar"
 import { useCue } from "../../store/useCue"
 import { STYLE_THEMES } from "../../themes/builtin"
 import { CLASSIC_THEMES } from "../../themes/classic"
@@ -82,6 +82,7 @@ function invokeResult(cmd: string): unknown {
 beforeEach(() => {
   mocks.invoke.mockReset().mockImplementation(async (cmd: string) => invokeResult(cmd))
   mocks.reveal.mockReset().mockResolvedValue(undefined)
+  mocks.ask.mockReset().mockResolvedValue(false)
   useCue.setState({
     workspaces: [ws("a"), ws("b")],
     sessions: {},
@@ -92,6 +93,8 @@ beforeEach(() => {
     layout: "narrow",
     uiPrefs: { alwaysOnTop: false, soundEnabled: true, notificationsEnabled: true },
     recentSessionIds: [],
+    screenCount: 1,
+    arrangeNotice: null,
     createModal: null,
     lastError: null,
   })
@@ -143,12 +146,6 @@ describe("工作階段與工作區", () => {
 })
 
 describe("動作", () => {
-  it("並排終端等整理動作停用，原因與底部列相同", () => {
-    for (const id of ["tile", "tidy-tabs", "send-to-screen-2", "recall-to-screen-1"]) {
-      expect(command(id).disabledReason).toBe(ARRANGE_UNAVAILABLE)
-    }
-  })
-
   it("建立工作階段的版面依後端能力停用", () => {
     expect(command("create-session:aiLeftZshRight").disabledReason).toBeUndefined()
 
@@ -200,6 +197,63 @@ describe("動作", () => {
   it("尚未取得設定時不能切換靜音", () => {
     useCue.setState({ uiPrefs: null })
     expect(command("toggle-sound").disabledReason).toBe("尚未取得設定")
+  })
+})
+
+describe("整理終端機視窗", () => {
+  it("並排終端與分頁整理不需要第二個螢幕", async () => {
+    await command("tile").run()
+    expect(mocks.invoke).toHaveBeenLastCalledWith("arrange_beside_terminal", undefined)
+
+    expect(command("tidy-tabs").disabledReason).toBeUndefined()
+    useCue.setState({ workspaces: [] })
+    expect(command("tidy-tabs").disabledReason).toBe("請先新增工作區")
+  })
+
+  it("分頁整理後說明留在原位的視窗，全部收攏時不說明", async () => {
+    mocks.invoke.mockResolvedValue({ gatheredWindows: 1, mixedWindows: 2 })
+    await command("tidy-tabs").run()
+    expect(useCue.getState().arrangeNotice).toMatch("2 個視窗")
+
+    mocks.invoke.mockResolvedValue({ gatheredWindows: 1, mixedWindows: 0 })
+    await command("tidy-tabs").run()
+    expect(useCue.getState().arrangeNotice).toBeNull()
+
+    mocks.invoke.mockResolvedValue({ gatheredWindows: 0, mixedWindows: 0 })
+    await command("tidy-tabs").run()
+    expect(useCue.getState().arrangeNotice).toMatch("沒有可以收攏")
+  })
+
+  it("換螢幕需要第二個螢幕與最近聚焦、還開著的工作階段", () => {
+    setSessions([node("s1", "a", 1), node("s2", "a", 2, true)])
+    for (const id of ["send-to-screen-2", "recall-to-screen-1"]) {
+      useCue.setState({ screenCount: 1, recentSessionIds: ["s1"] })
+      expect(command(id).disabledReason).toBe("只有一個螢幕")
+      useCue.setState({ screenCount: 2, recentSessionIds: ["s2"] })
+      expect(command(id).disabledReason).toBe("請先從 Cue 聚焦一個工作階段")
+      useCue.setState({ recentSessionIds: ["s2", "s1"] })
+      expect(command(id).disabledReason).toBeUndefined()
+    }
+  })
+
+  it("同視窗沒有其他分頁時直接移動", async () => {
+    setSessions([node("s1", "a", 1), node("closed", "a", 2, true)])
+    useCue.setState({ screenCount: 2, recentSessionIds: ["s1"] })
+    await command("send-to-screen-2").run()
+    expect(mocks.ask).not.toHaveBeenCalled()
+    expect(mocks.invoke).toHaveBeenCalledWith("send_to_screen2", { sessionId: "s1" })
+  })
+
+  it("同視窗還有其他分頁時先詢問，取消就不移動", async () => {
+    setSessions([node("s1", "a", 1), node("s2", "b", 2)])
+    useCue.setState({ screenCount: 2, recentSessionIds: ["s1"] })
+    await command("recall-to-screen-1").run()
+    expect(mocks.ask).toHaveBeenCalledOnce()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+
+    mocks.ask.mockResolvedValue(true)
+    await command("recall-to-screen-1").run()
+    expect(mocks.invoke).toHaveBeenCalledWith("return_to_screen1", { sessionId: "s1" })
   })
 })
 
@@ -261,7 +315,7 @@ describe("searchCommands", () => {
   })
 
   it("停用的指令也列出，由呼叫端顯示原因", () => {
-    const [section] = searchCommands(commands(), "並排")
-    expect(section.items[0].item.disabledReason).toBe(ARRANGE_UNAVAILABLE)
+    const [section] = searchCommands(commands(), "送往螢幕")
+    expect(section.items[0].item.disabledReason).toBe("只有一個螢幕")
   })
 })

@@ -8,7 +8,13 @@ import { PermissionBanner } from "./components/shell/PermissionBanner"
 import { TitleBar } from "./components/shell/TitleBar"
 import { useNativeMenu } from "./hooks/useNativeMenu"
 import { getThemePrefs } from "./ipc/api"
-import { onBranchChanged, onStatusUpdate, subscribeSnapshots, subscribeUiPrefs } from "./ipc/events"
+import {
+  onBranchChanged,
+  onStatusUpdate,
+  subscribeScreenCount,
+  subscribeSnapshots,
+  subscribeUiPrefs,
+} from "./ipc/events"
 import { selectSoundEnabled, useCue } from "./store/useCue"
 import type { StatusUpdate } from "./types"
 
@@ -21,14 +27,17 @@ function applyStatusAndChime(update: StatusUpdate) {
 function App() {
   useNativeMenu()
   useEffect(() => {
-    const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, reportError } = useCue.getState()
+    const { applySnapshot, applyBranchUpdate, setLastError, setUiPrefs, setScreenCount, reportError } =
+      useCue.getState()
     // 偏好設定視窗修改開關時，主視窗經由事件即時更新。
     const stopUiPrefs = subscribeUiPrefs(setUiPrefs, reportError)
+    const stopScreenCount = subscribeScreenCount(setScreenCount, reportError)
     const stopSnapshots = subscribeSnapshots(applySnapshot, setLastError)
     const stopStatuses = onStatusUpdate(applyStatusAndChime)
     const stopBranches = onBranchChanged(applyBranchUpdate)
     return () => {
       stopUiPrefs()
+      stopScreenCount()
       stopSnapshots()
       stopStatuses()
       stopBranches()
