@@ -118,6 +118,7 @@ pub fn run() {
             appearance::watch(app.handle().clone());
             screen::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
+            iterm2_api::spawn(app.handle().clone());
             notify::init(app.handle());
             hook::install_script::install();
             hook::start(app.handle().clone());

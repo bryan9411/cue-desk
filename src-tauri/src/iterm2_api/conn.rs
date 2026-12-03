@@ -19,11 +19,19 @@ use crate::osascript;
 use crate::terminal::scripts;
 
 const DISCONNECTED: CueError = CueError::TabControl("與 iTerm2 的連線中斷");
+pub const REFUSED: CueError = CueError::TabControl("iTerm2 拒絕連線");
+const NOT_ENABLED: CueError = CueError::TabControl("請在 iTerm2 的 Settings › General › Magic 勾選 Enable Python API");
 
 /// iTerm2 API 的 socket；使用者沒有開啟 Python API 時不存在。
 pub fn socket_path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/iTerm2/private/socket"))
+}
+
+/// 連上 socket，尚未驗證身分。
+pub async fn connect() -> Result<UnixStream, CueError> {
+    let path = socket_path().ok_or(NOT_ENABLED)?;
+    UnixStream::connect(path).await.map_err(|_| NOT_ENABLED)
 }
 
 /// 單次使用的連線憑證。刻意不實作 `Debug`、`Display`、`Clone` 與序列化。
@@ -59,11 +67,7 @@ pub struct Connection {
 }
 
 impl Connection {
-    pub async fn open(credentials: Credentials) -> Result<Self, CueError> {
-        const REFUSED: CueError = CueError::TabControl("iTerm2 拒絕連線");
-        const NOT_ENABLED: CueError =
-            CueError::TabControl("請在 iTerm2 的 Settings › General › Magic 勾選 Enable Python API");
-
+    pub async fn open(stream: UnixStream, credentials: Credentials) -> Result<Self, CueError> {
         let mut request = "ws://localhost/".into_client_request().map_err(|_| REFUSED)?;
         let [cookie, key] = credentials.headers().ok_or(REFUSED)?;
         let headers = request.headers_mut();
@@ -78,8 +82,6 @@ impl Connection {
         headers.insert("x-iterm2-cookie", cookie);
         headers.insert("x-iterm2-key", key);
 
-        let path = socket_path().ok_or(NOT_ENABLED)?;
-        let stream = UnixStream::connect(path).await.map_err(|_| NOT_ENABLED)?;
         let (socket, _) = client_async(request, stream).await.map_err(|_| REFUSED)?;
         Ok(Self { socket, last_id: 0 })
     }
@@ -100,6 +102,11 @@ impl Connection {
         }
         Err(DISCONNECTED)
     }
+
+    /// 等到連線中斷。
+    pub async fn closed(&mut self) {
+        while let Some(Ok(_)) = self.socket.next().await {}
+    }
 }
 
 #[cfg(test)]
@@ -112,5 +119,19 @@ mod tests {
         assert_eq!(headers.each_ref().map(|h| h.to_str().unwrap()), ["abc", "def"]);
         assert!(headers.iter().all(HeaderValue::is_sensitive));
         assert!(Credentials("abc".into()).headers().is_none());
+    }
+
+    /// `Credentials` 一旦實作 `Debug` 或 `Display`，下面的 `check` 會有多種解釋而無法編譯。
+    #[test]
+    fn credentials_cannot_be_formatted() {
+        trait NotFormattable<Marker> {
+            fn check() {}
+        }
+        struct HasDebug;
+        struct HasDisplay;
+        impl<T> NotFormattable<()> for T {}
+        impl<T: std::fmt::Debug> NotFormattable<HasDebug> for T {}
+        impl<T: std::fmt::Display> NotFormattable<HasDisplay> for T {}
+        <Credentials as NotFormattable<_>>::check();
     }
 }

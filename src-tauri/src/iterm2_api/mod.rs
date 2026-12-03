@@ -1,13 +1,16 @@
 //! 以 iTerm2 API 搬動單一分頁，這是 AppleScript 做不到的。
 //!
-//! 每次操作各自連線、用完即斷。使用者須在 iTerm2 開啟 Python API；不需要安裝 Python。
+//! 搬動分頁時各自連線、用完即斷；另有一條常駐連線回報是否連得上。使用者須在 iTerm2 開啟 Python API；不需要安裝 Python。
 
 use std::time::Duration;
 
 use crate::error::CueError;
 
 mod conn;
+mod link;
 mod proto;
+
+pub use link::spawn;
 
 use conn::{Connection, Credentials};
 use proto::{ArrangeTabs, Call, Empty, Pane, PaneGroup, PaneOrGroup, Request, Response, Tab, TabScope, Window, WindowTabs};
@@ -63,7 +66,7 @@ fn run<T>(operation: impl AsyncFnOnce(&mut Connection) -> Result<T, CueError>) -
     let credentials = Credentials::request()?;
     tauri::async_runtime::block_on(async {
         let work = async {
-            let mut connection = Connection::open(credentials).await?;
+            let mut connection = Connection::open(conn::connect().await?, credentials).await?;
             operation(&mut connection).await
         };
         tokio::time::timeout(TIMEOUT, work).await.map_err(|_| CueError::Timeout)?
