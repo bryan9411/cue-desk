@@ -19,7 +19,7 @@ use crate::error::CueError;
 use crate::hook;
 use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
-use crate::model::{Bounds, SessionKey, Status};
+use crate::model::{Bounds, DiscoveredSession, SessionKey, Status};
 use crate::osascript;
 use crate::screen::{self, ScreenInfo};
 use crate::shell::SessionKindToCreate;
@@ -280,36 +280,51 @@ pub struct MoveOutcome {
     pub moved_with_other_tabs: bool,
 }
 
-/// 把工作階段所在的視窗滿版送到螢幕 2 並聚焦；其他視窗不動。
+/// 把工作階段送到螢幕 2 並聚焦，視窗維持原本大小；同視窗的其他分頁一起移動。
 #[tauri::command]
 pub async fn send_to_screen2(app: AppHandle, session_id: String) -> Result<MoveOutcome, CueError> {
-    move_session_window(app, session_id, arrange::on_screen2).await
+    move_session(app, session_id, arrange::to_screen2).await
 }
 
-/// 把工作階段所在的視窗收回螢幕 1 的並排位置並聚焦。
+/// 把工作階段收回螢幕 1 並聚焦，搬動方式同 [`send_to_screen2`]。
 #[tauri::command]
 pub async fn return_to_screen1(app: AppHandle, session_id: String) -> Result<MoveOutcome, CueError> {
-    move_session_window(app, session_id, arrange::on_screen1).await
+    move_session(app, session_id, arrange::to_screen1).await
 }
 
-async fn move_session_window(
+/// `place` 由視窗目前的位置算出新位置；`None` 表示已在目標螢幕，只聚焦。
+async fn move_session(
     app: AppHandle,
     session_id: String,
-    target: fn(&AppHandle) -> Result<Bounds, CueError>,
+    place: fn(&AppHandle, Bounds) -> Result<Option<Bounds>, CueError>,
 ) -> Result<MoveOutcome, CueError> {
     let state = app.state::<AppState>();
-    let (key, window_id, moved_with_other_tabs) = {
+    let (key, backend) = {
         let registry = lock(&state.registry);
         let node = registry.get(&session_id).ok_or(CueError::ObjectNotFound)?;
-        (node.key.clone(), node.window_id, arrange::shares_window_with_other_tabs(node, registry.nodes()))
+        (node.key.clone(), state.backend())
     };
-    let backend = state.backend();
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || backend.move_to_screen(&key, window_id, target(&handle)?))
-        .await
-        .map_err(|e| CueError::Io(format!("移動視窗的工作異常結束：{e}")))??;
+    let moved_with_other_tabs = tauri::async_runtime::spawn_blocking(move || {
+        let sessions = backend.discover()?;
+        let session = find_session(&sessions, &key)?;
+        let Some(target) = place(&handle, session.window_bounds)? else { return Ok(false) };
+        let has_other_tabs = arrange::shares_window_with_other_tabs(session, &sessions);
+        backend.move_to_screen(&key, session.window_id, target)?;
+        Ok(has_other_tabs)
+    })
+    .await
+    .map_err(|e| CueError::Io(format!("移動視窗的工作異常結束：{e}")))??;
+    state.trigger_discovery();
     focus_session(app.clone(), session_id).await?;
     Ok(MoveOutcome { moved_with_other_tabs })
+}
+
+fn find_session<'a>(
+    sessions: &'a [DiscoveredSession],
+    key: &SessionKey,
+) -> Result<&'a DiscoveredSession, CueError> {
+    sessions.iter().find(|s| s.key == *key).ok_or(CueError::ObjectNotFound)
 }
 
 /// 收攏視窗的結果。

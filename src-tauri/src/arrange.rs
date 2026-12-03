@@ -3,8 +3,7 @@
 use tauri::AppHandle;
 
 use crate::error::CueError;
-use crate::model::Bounds;
-use crate::registry::SessionNode;
+use crate::model::{Bounds, DiscoveredSession};
 use crate::screen::{self, ScreenInfo};
 
 /// 終端機視窗至少保留的大小；Cue 旁邊空間不足時寧可與 Cue 重疊，也不把視窗壓到無法使用。
@@ -24,26 +23,53 @@ pub fn beside_cue(app: &AppHandle) -> Result<Bounds, CueError> {
     Ok(beside_rect(cue_window, screen.visible_as))
 }
 
-/// 「送到螢幕 2」的位置：滿版放在第一個非主螢幕。執行緒限制同 [`beside_cue`]。
-pub fn on_screen2(app: &AppHandle) -> Result<Bounds, CueError> {
-    screen2_rect(&screen::screens(app)?).ok_or(CueError::NoSecondScreen)
+/// 把視窗 `window` 送到螢幕 2（第一個非主螢幕）的位置，維持原本大小；已在那裡時為 `None`。
+/// 執行緒限制同 [`beside_cue`]。
+pub fn to_screen2(app: &AppHandle, window: Bounds) -> Result<Option<Bounds>, CueError> {
+    let screens = screen::screens(app)?;
+    let screen2 = screens.iter().find(|s| !s.is_primary).ok_or(CueError::NoSecondScreen)?;
+    Ok(move_to(window, screen2, screen2.visible_as, &screens))
 }
 
-/// 「收回螢幕 1」的位置。執行緒限制同 [`beside_cue`]。
+/// 把視窗 `window` 收回螢幕 1 的位置，維持原本大小；已在那裡時為 `None`。執行緒限制同 [`beside_cue`]。
+pub fn to_screen1(app: &AppHandle, window: Bounds) -> Result<Option<Bounds>, CueError> {
+    let cue_window = screen::cue_window_rect_as(app)?;
+    let screens = screen::screens(app)?;
+    let primary = screens.iter().find(|s| s.is_primary).ok_or(CueError::ObjectNotFound)?;
+    let area = screen1_rect(cue_window, &screens).ok_or(CueError::ObjectNotFound)?;
+    Ok(move_to(window, primary, area, &screens))
+}
+
+/// 收攏視窗時在螢幕 1 使用的範圍。執行緒限制同 [`beside_cue`]。
 pub fn on_screen1(app: &AppHandle) -> Result<Bounds, CueError> {
     let cue_window = screen::cue_window_rect_as(app)?;
     screen1_rect(cue_window, &screen::screens(app)?).ok_or(CueError::ObjectNotFound)
 }
 
 /// 工作階段所在的視窗是否還有其他分頁。同一分頁的分割窗格不算。
-pub fn shares_window_with_other_tabs(session: &SessionNode, nodes: &[SessionNode]) -> bool {
-    nodes
-        .iter()
-        .any(|n| n.alive && n.window_id == session.window_id && n.tab_index != session.tab_index)
+pub fn shares_window_with_other_tabs(session: &DiscoveredSession, sessions: &[DiscoveredSession]) -> bool {
+    sessions.iter().any(|s| s.window_id == session.window_id && s.tab_index != session.tab_index)
 }
 
-fn screen2_rect(screens: &[ScreenInfo]) -> Option<Bounds> {
-    screens.iter().find(|s| !s.is_primary).map(|s| s.visible_as)
+/// `window` 移到 `destination` 後的位置，`area` 是其中優先使用的範圍；已在那個螢幕時為 `None`。
+fn move_to(window: Bounds, destination: &ScreenInfo, area: Bounds, screens: &[ScreenInfo]) -> Option<Bounds> {
+    let current = screen::screen_containing(window, screens);
+    if current.is_some_and(|s| s.index == destination.index) {
+        return None;
+    }
+    Some(center_in(window, area, destination.visible_as))
+}
+
+/// 維持 `window` 的大小並置中於 `area`；放不下時可超出 `area`，但不超出 `visible`。
+fn center_in(window: Bounds, area: Bounds, visible: Bounds) -> Bounds {
+    let center = |length: i32, area: (i32, i32), visible: (i32, i32)| {
+        let length = length.min(visible.1 - visible.0);
+        let start = (area.0 + (area.1 - area.0 - length).max(0) / 2).min(visible.1 - length);
+        (start, start + length)
+    };
+    let (left, right) = center(window.width(), (area.left, area.right), (visible.left, visible.right));
+    let (top, bottom) = center(window.height(), (area.top, area.bottom), (visible.top, visible.bottom));
+    Bounds { left, top, right, bottom }
 }
 
 /// Cue 在主螢幕時放在 Cue 旁邊；不在時沒有東西可並排，改放主螢幕右側三分之二。
@@ -96,7 +122,7 @@ fn fit_span(span: (i32, i32), limit: (i32, i32), min_len: i32) -> (i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{SessionKey, SessionKind, Status};
+    use crate::model::SessionKey;
 
     /// Retina 筆電主螢幕（1512×982 點）扣掉選單列與 Dock。
     const LAPTOP: Bounds = bounds(0, 37, 1512, 912);
@@ -115,32 +141,33 @@ mod tests {
         [screen(0, bounds(0, 0, 1512, 982), LAPTOP), screen(1, bounds(1512, 0, 3432, 1080), EXTERNAL)]
     }
 
-    fn pane(id: &str, window_id: i64, tab_index: u32) -> SessionNode {
-        SessionNode {
-            id: format!("iterm2:{id}"),
+    fn pane(id: &str, window_id: i64, tab_index: u32) -> DiscoveredSession {
+        DiscoveredSession {
             key: SessionKey::Iterm2 { unique_id: id.into() },
-            kind: SessionKind::Zsh,
-            status: Status::Idle,
-            workspace_id: None,
-            cwd: None,
             tty: String::new(),
-            label: None,
-            default_name: "zsh".into(),
-            location_hint: String::new(),
+            name: String::new(),
             window_id,
             window_index: 1,
+            window_bounds: bounds(400, 100, 1200, 700),
             tab_index,
-            alive: true,
-            hook: Default::default(),
         }
     }
 
     #[test]
-    fn screen2_is_filled_by_first_secondary_screen() {
-        let [laptop, external] = laptop_and_external();
-        let third = screen(2, bounds(3432, 0, 5352, 1080), bounds(3432, 25, 5352, 1080));
-        assert_eq!(screen2_rect(&[laptop.clone(), external, third]), Some(EXTERNAL));
-        assert_eq!(screen2_rect(&[laptop]), None);
+    fn moving_to_another_screen_keeps_size() {
+        let screens = laptop_and_external();
+        let window = bounds(400, 100, 1200, 700);
+        assert_eq!(move_to(window, &screens[1], EXTERNAL, &screens), Some(bounds(2072, 252, 2872, 852)));
+        assert_eq!(move_to(window, &screens[0], LAPTOP, &screens), None, "已在目標螢幕");
+    }
+
+    #[test]
+    fn large_windows_stay_within_the_destination() {
+        // 比 Cue 旁邊的空間寬：往左超出該範圍，但仍在螢幕內。
+        let beside_cue = bounds(320, 50, 1512, 900);
+        assert_eq!(center_in(bounds(1600, 100, 2900, 700), beside_cue, LAPTOP), bounds(212, 175, 1512, 775));
+        // 比整個螢幕大：縮到螢幕大小。
+        assert_eq!(center_in(EXTERNAL, LAPTOP, LAPTOP), LAPTOP);
     }
 
     #[test]
@@ -162,10 +189,10 @@ mod tests {
         let session = pane("A", 10, 1);
         let split_in_same_tab = pane("B", 10, 1);
         let other_window = pane("C", 20, 2);
-        let mut nodes = vec![session.clone(), split_in_same_tab, other_window];
-        assert!(!shares_window_with_other_tabs(&session, &nodes));
-        nodes.push(pane("D", 10, 2));
-        assert!(shares_window_with_other_tabs(&session, &nodes));
+        let mut sessions = vec![session.clone(), split_in_same_tab, other_window];
+        assert!(!shares_window_with_other_tabs(&session, &sessions));
+        sessions.push(pane("D", 10, 2));
+        assert!(shares_window_with_other_tabs(&session, &sessions));
     }
 
     #[test]
