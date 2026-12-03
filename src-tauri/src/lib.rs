@@ -15,6 +15,7 @@ pub mod notify;
 pub mod osascript;
 pub mod process;
 pub mod registry;
+pub mod screen;
 pub mod shell;
 pub mod state;
 pub mod terminal;
@@ -67,6 +68,7 @@ pub fn run() {
             commands::set_opacity,
             commands::set_vibrancy,
             commands::toggle_layout,
+            commands::get_screens,
             commands::get_ui_prefs,
             commands::set_always_on_top,
             commands::set_sound_enabled,
@@ -106,6 +108,7 @@ pub fn run() {
                 }
             });
             appearance::watch(app.handle().clone());
+            screen::watch(app.handle().clone());
             discovery::spawn(app.handle().clone());
             notify::init(app.handle());
             hook::install_script::install();

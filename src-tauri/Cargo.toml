@@ -28,11 +28,12 @@ libc = "0.2"
 # 以下三者版本與 Tauri 已依賴的相同；MIT／MIT／Zlib OR Apache-2.0 OR MIT
 # 偵測終端機安裝與執行狀態（NSWorkspace、NSRunningApplication）
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSUserDefaults", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSUserDefaults", "NSGeometry", "objc2-core-foundation", "block2"] }
 # MIT；與 Tauri 已依賴的版本相同；監聽系統外觀切換通知的回呼區塊
 block2 = "0.6"
 # NSColor／NSColorSpace：把匯入配色的 Display P3、Generic RGB 轉成 sRGB
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
+# NSScreen／NSApplication：螢幕範圍與螢幕設定變更通知
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSColor", "NSColorSpace", "NSScreen", "NSApplication", "objc2-core-foundation"] }
 notify = { version = "9.0.0", default-features = false, features = ["macos_fsevent"] }
 # MIT；與 Tauri 已依賴的版本相同；解析 .itermcolors（不需要 serde 整合）
 plist = { version = "1", default-features = false }

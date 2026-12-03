@@ -20,6 +20,7 @@ use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
 use crate::model::{SessionKey, Status};
 use crate::osascript;
+use crate::screen::{self, ScreenInfo};
 use crate::shell::SessionKindToCreate;
 use crate::state::{lock, workspace_roots, AppState, BackendInfo, Snapshot};
 use crate::terminal::{
@@ -253,6 +254,12 @@ pub fn rebuild_menu(
 #[tauri::command]
 pub fn toggle_layout(window: WebviewWindow) -> Result<Layout, CueError> {
     window_state::toggle(&window)
+}
+
+/// 目前所有螢幕，主螢幕在最前。前端依數量決定是否顯示雙螢幕操作。
+#[tauri::command]
+pub fn get_screens(app: AppHandle) -> Result<Vec<ScreenInfo>, CueError> {
+    screen::screens(&app)
 }
 
 /// 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去。

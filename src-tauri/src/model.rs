@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize, Serializer};
 /// 同一次終端機執行期間穩定，是**視窗身分**；視窗序號只用於顯示。
 pub type WindowId = i64;
 
-/// 螢幕序號（0 起算），對應 `NSScreen.screens` 的順序。
+/// 螢幕序號：0 是主螢幕（介面上的「螢幕 1」），其他螢幕由左到右從 1 起算。
 pub type ScreenIndex = usize;
 
 /// 工作階段中執行的程式類型。
