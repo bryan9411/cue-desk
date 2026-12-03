@@ -76,6 +76,22 @@ fn set_window_bounds(script: &'static str, window: Option<WindowId>, bounds: Bou
     }
 }
 
+/// 以 `move_window` 逐一移動視窗，回傳實際移動的數量。探索後才關閉的視窗略過，其他錯誤立即中止。
+fn move_each(
+    placements: &[(WindowId, Bounds)],
+    move_window: impl Fn(WindowId, Bounds) -> Result<(), CueError>,
+) -> Result<usize, CueError> {
+    let mut moved = 0;
+    for &(window, target) in placements {
+        match move_window(window, target) {
+            Ok(()) => moved += 1,
+            Err(CueError::ObjectNotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(moved)
+}
+
 /// 後端支援的操作，前端依此停用不支援的功能。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,8 +218,9 @@ pub trait TerminalBackend: Send + Sync {
         Err(CueError::Unsupported)
     }
 
-    /// 把指定視窗集中到目標框架。
-    fn gather_windows(&self, _window_ids: &[WindowId], _target: Bounds) -> Result<(), CueError> {
+    /// 依序把多個視窗移到各自的位置，回傳實際移動的視窗數；已關閉的視窗略過。
+    /// 不切換焦點，也不改變視窗的前後順序；終端機未執行時回傳 `AppNotRunning`，不啟動它。
+    fn gather_windows(&self, _placements: &[(WindowId, Bounds)]) -> Result<usize, CueError> {
         Err(CueError::Unsupported)
     }
 }
@@ -257,7 +274,22 @@ mod tests {
         assert_eq!(backend.type_text_no_enter(&key, "x"), Err(CueError::Unsupported));
         assert_eq!(backend.arrange_beside(bounds), Err(CueError::Unsupported));
         assert_eq!(backend.move_to_screen(&key, 1, bounds), Err(CueError::Unsupported));
-        assert_eq!(backend.gather_windows(&[1, 2], bounds), Err(CueError::Unsupported));
+        assert_eq!(backend.gather_windows(&[(1, bounds), (2, bounds)]), Err(CueError::Unsupported));
+    }
+
+    #[test]
+    fn move_each_skips_closed_windows_and_stops_on_other_errors() {
+        let placements = [1, 2, 3].map(|window| (window, Bounds::default()));
+        let closed_second = |window, _| if window == 2 { Err(CueError::ObjectNotFound) } else { Ok(()) };
+        assert_eq!(move_each(&placements, closed_second), Ok(2));
+
+        let attempts = std::cell::Cell::new(0);
+        let denied = |_, _| {
+            attempts.set(attempts.get() + 1);
+            Err(CueError::AutomationDenied)
+        };
+        assert_eq!(move_each(&placements, denied), Err(CueError::AutomationDenied));
+        assert_eq!(attempts.get(), 1);
     }
 
     #[test]

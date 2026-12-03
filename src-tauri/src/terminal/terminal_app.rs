@@ -17,8 +17,8 @@ use crate::shell;
 
 use super::detect::{self, TerminalApp};
 use super::{
-    scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection,
-    TerminalBackend, SCRIPT_OK,
+    move_each, scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode,
+    SplitDirection, TerminalBackend, SCRIPT_OK,
 };
 
 /// 探索腳本每筆紀錄的欄位數。
@@ -141,6 +141,14 @@ impl TerminalBackend for TerminalAppBackend {
             return Err(CueError::ObjectNotFound);
         }
         self.move_window(Some(window), target)
+    }
+
+    fn gather_windows(&self, placements: &[(WindowId, Bounds)]) -> Result<usize, CueError> {
+        // 整批只檢查一次；腳本自己也不會啟動終端機。
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        move_each(placements, |window, target| set_window_bounds(scripts::TERMINAL_APP_SET_BOUNDS, Some(window), target))
     }
 }
 

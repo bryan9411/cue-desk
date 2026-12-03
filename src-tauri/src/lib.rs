@@ -73,6 +73,8 @@ pub fn run() {
             commands::arrange_beside_terminal,
             commands::send_to_screen2,
             commands::return_to_screen1,
+            commands::recall_workspace,
+            commands::tidy_tabs,
             commands::get_ui_prefs,
             commands::set_always_on_top,
             commands::set_sound_enabled,

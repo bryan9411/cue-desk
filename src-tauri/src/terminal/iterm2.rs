@@ -13,8 +13,8 @@ use crate::shell;
 
 use super::detect::{self, TerminalApp};
 use super::{
-    scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection,
-    TerminalBackend, SCRIPT_OK,
+    move_each, scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode,
+    SplitDirection, TerminalBackend, SCRIPT_OK,
 };
 
 /// 探索腳本每筆紀錄的欄位數。
@@ -195,6 +195,14 @@ impl TerminalBackend for ITerm2Backend {
             return Err(CueError::ObjectNotFound);
         }
         self.move_window(Some(window), target)
+    }
+
+    fn gather_windows(&self, placements: &[(WindowId, Bounds)]) -> Result<usize, CueError> {
+        // 整批只檢查一次；腳本自己也不會啟動終端機。
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        move_each(placements, |window, target| set_window_bounds(scripts::ITERM2_SET_BOUNDS, Some(window), target))
     }
 }
 
@@ -652,6 +660,37 @@ mod tests {
         }
         let moved = bounds_in(&after, &session.key).expect("視窗不見了");
         assert_eq!((moved.left, moved.top), (target.left, target.top));
+    }
+
+    /// 本機手動：`cargo test -- --ignored iterm2_gather --nocapture`
+    /// 把所有視窗疊放在同一處再移回原位，確認每個視窗都到了指定位置。
+    #[test]
+    #[ignore = "操作本機 iTerm2"]
+    fn iterm2_gather_windows_local() {
+        let backend = ITerm2Backend::new();
+        let positions = |sessions: Vec<DiscoveredSession>| -> std::collections::BTreeMap<WindowId, Bounds> {
+            sessions.into_iter().map(|s| (s.window_id, s.window_bounds)).collect()
+        };
+        let before = positions(backend.discover().expect("探索失敗"));
+        // 移動前就印出，萬一還原失敗才能手動移回。
+        println!("原位置 {before:#?}");
+        let area = Bounds { left: 340, top: 60, right: 1240, bottom: 760 };
+        let placements: Vec<_> = before.keys().copied().zip(crate::arrange::cascade(area, before.len())).collect();
+
+        let gathered = backend.gather_windows(&placements);
+        let after = backend.discover().map(positions);
+        // 先還原再檢查，檢查失敗時視窗也不會留在測試位置。
+        for (window, original) in &before {
+            set_window_bounds(scripts::ITERM2_SET_BOUNDS, Some(*window), *original).expect("還原失敗");
+        }
+        let restored = positions(backend.discover().expect("探索失敗"));
+
+        let after = after.expect("探索失敗");
+        println!("目標 {placements:#?}\n實際 {after:#?}\n還原後 {restored:#?}");
+        assert_eq!(gathered, Ok(before.len()));
+        for (window, target) in &placements {
+            assert_eq!((after[window].left, after[window].top), (target.left, target.top), "視窗 {window}");
+        }
     }
 
     /// 本機手動：`cargo test -- --ignored iterm2 --nocapture`

@@ -312,6 +312,55 @@ async fn move_session_window(
     Ok(MoveOutcome { moved_with_other_tabs })
 }
 
+/// 收攏視窗的結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GatherOutcome {
+    /// 實際收攏的視窗數。
+    pub gathered_windows: usize,
+    /// 混裝了其他窗格而留在原位的視窗數。
+    pub mixed_windows: usize,
+}
+
+/// 只把這個工作區的專屬視窗收攏疊放在螢幕 1；混裝視窗不動。
+#[tauri::command]
+pub async fn recall_workspace(app: AppHandle, workspace_id: String) -> Result<GatherOutcome, CueError> {
+    let known = lock(&app.state::<AppState>().config).workspaces.iter().any(|w| w.id == workspace_id);
+    if !known {
+        return Err(CueError::WorkspaceNotFound);
+    }
+    gather_workspaces(app, vec![workspace_id]).await
+}
+
+/// 分頁整理：把所有工作區的專屬視窗依工作區收攏疊放在螢幕 1；混裝視窗不動。
+#[tauri::command]
+pub async fn tidy_tabs(app: AppHandle) -> Result<GatherOutcome, CueError> {
+    let workspace_ids = lock(&app.state::<AppState>().config).workspaces.iter().map(|w| w.id.clone()).collect();
+    gather_workspaces(app, workspace_ids).await
+}
+
+async fn gather_workspaces(app: AppHandle, workspace_ids: Vec<String>) -> Result<GatherOutcome, CueError> {
+    let state = app.state::<AppState>();
+    let (plan, backend) = {
+        // 切換後端時會在持有登錄鎖時清空登錄；在同一把鎖內取得後端，視窗 ID 才不會送到另一個 App。
+        let registry = lock(&state.registry);
+        (layout::gather_plan(&workspace_ids, registry.nodes()), state.backend())
+    };
+    let mixed_windows = plan.mixed_windows;
+    if plan.windows.is_empty() {
+        return Ok(GatherOutcome { gathered_windows: 0, mixed_windows });
+    }
+    let handle = app.clone();
+    let gathered_windows = tauri::async_runtime::spawn_blocking(move || {
+        let positions = arrange::cascade(arrange::on_screen1(&handle)?, plan.windows.len());
+        let placements: Vec<_> = plan.windows.into_iter().zip(positions).collect();
+        backend.gather_windows(&placements)
+    })
+    .await
+    .map_err(|e| CueError::Io(format!("收攏視窗的工作異常結束：{e}")))??;
+    Ok(GatherOutcome { gathered_windows, mixed_windows })
+}
+
 /// 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去。
 /// 用非同步指令：在主執行緒上執行的同步指令裡建立 WebView 視窗可能鎖死。
 #[tauri::command]

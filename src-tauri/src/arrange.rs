@@ -11,6 +11,9 @@ use crate::screen::{self, ScreenInfo};
 const MIN_WIDTH: i32 = 480;
 const MIN_HEIGHT: i32 = 320;
 
+/// 疊放時相鄰視窗向右下錯開的距離，讓後面視窗的標題列露出來。
+const CASCADE_STEP: i32 = 24;
+
 /// Cue 目前位置旁邊的並排位置。會等主執行緒回應，呼叫時不可持有主執行緒會用到的鎖。
 pub fn beside_cue(app: &AppHandle) -> Result<Bounds, CueError> {
     let cue_window = screen::cue_window_rect_as(app)?;
@@ -59,6 +62,26 @@ pub fn beside_rect(cue_window: Bounds, visible: Bounds) -> Bounds {
     let (left, right) = fit_span((cue_window.right, visible.right), (visible.left, visible.right), MIN_WIDTH);
     let (top, bottom) = fit_span((cue_window.top, cue_window.bottom), (visible.top, visible.bottom), MIN_HEIGHT);
     Bounds { left, top, right, bottom }
+}
+
+/// 把 `count` 個視窗疊放在 `area` 內，由後到前依序向右下錯開。
+///
+/// 每個視窗同樣大小，並縮小到全部錯開後仍不超出 `area`；視窗太多時縮小錯開距離，保留最小可用大小。
+pub fn cascade(area: Bounds, count: usize) -> Vec<Bounds> {
+    let count = i32::try_from(count).unwrap_or(i32::MAX);
+    let gaps = (count - 1).max(1);
+    let spare = (area.right - area.left - MIN_WIDTH).min(area.bottom - area.top - MIN_HEIGHT).max(0);
+    let step = CASCADE_STEP.min(spare / gaps);
+    let total = step * (count - 1);
+    (0..count)
+        .map(|i| step * i)
+        .map(|offset| Bounds {
+            left: area.left + offset,
+            top: area.top + offset,
+            right: area.right - total + offset,
+            bottom: area.bottom - total + offset,
+        })
+        .collect()
 }
 
 /// 把一段範圍夾限在 `limit` 內；長度不足 `min_len` 時在 `limit` 容許的範圍內補足。
@@ -168,6 +191,32 @@ mod tests {
         assert_eq!(beside_rect(bounds(1192, 50, 1512, 900), LAPTOP), bounds(1032, 50, 1512, 900));
         // Cue 大半在螢幕下緣之外。
         assert_eq!(beside_rect(bounds(0, 850, 320, 1700), LAPTOP), bounds(320, 592, 1512, 912));
+    }
+
+    #[test]
+    fn cascade_offsets_windows_of_equal_size_within_area() {
+        let area = bounds(320, 50, 1512, 900);
+        assert_eq!(cascade(area, 0), []);
+        assert_eq!(cascade(area, 1), [area]);
+        assert_eq!(
+            cascade(area, 3),
+            [bounds(320, 50, 1464, 852), bounds(344, 74, 1488, 876), bounds(368, 98, 1512, 900)]
+        );
+    }
+
+    #[test]
+    fn cascade_tightens_when_there_are_many_windows() {
+        let area = bounds(320, 50, 1512, 900);
+        let windows = cascade(area, 60);
+        assert_eq!(windows.len(), 60);
+        for w in &windows {
+            assert!(w.left >= area.left && w.top >= area.top && w.right <= area.right && w.bottom <= area.bottom);
+            assert!(w.right - w.left >= MIN_WIDTH && w.bottom - w.top >= MIN_HEIGHT);
+        }
+        assert!(windows[1].top > windows[0].top, "仍應錯開");
+
+        let tiny = bounds(0, 0, 400, 300);
+        assert_eq!(cascade(tiny, 2), [tiny, tiny], "空間不足時直接重疊");
     }
 
     #[test]
