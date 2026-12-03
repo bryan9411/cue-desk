@@ -174,8 +174,8 @@
 ## slice-8 發佈（M7）
 
 - [ ] **slice-8-1 安裝與發佈腳本** → `docs/slices/slice-8-1.md`
-  - [ ] 👤 8-1-H1 確認 GitHub repo 與最終 Bundle ID
-  - [ ] 8-1-01 feat: install.sh 一行安裝
+  - [x] 👤 8-1-H1 確認 GitHub repo 與最終 Bundle ID
+  - [x] 8-1-01 feat: install.sh 一行安裝
   - [ ] 8-1-02 feat: uninstall.sh
   - [ ] 8-1-03 ci: GitHub Actions 發佈流程
 - [ ] **slice-8-2 文件與首次發佈** → `docs/slices/slice-8-2.md`
