@@ -109,7 +109,7 @@ pub struct Capabilities {
     pub rename: bool,
     /// 單獨關閉一個窗格／分頁。
     pub close_pane: bool,
-    /// 精準分頁操作（iTerm2 Socket 引擎啟用時）。
+    /// 搬動單一分頁（iTerm2 已開啟 Python API 時）。
     pub precise_tabs: bool,
 }
 
@@ -218,6 +218,17 @@ pub trait TerminalBackend: Send + Sync {
     /// 把工作階段所在的視窗 `window` 移到 `target`（可在另一個螢幕），同視窗的其他分頁會一起移動。
     /// 不切換焦點；終端機未執行時回傳 `AppNotRunning`，不啟動它。
     fn move_to_screen(&self, _key: &SessionKey, _window: WindowId, _target: Bounds) -> Result<(), CueError> {
+        Err(CueError::Unsupported)
+    }
+
+    /// 把工作階段所在的分頁移到新視窗；視窗只有這個分頁時不動。需要 `capabilities().precise_tabs`。
+    fn detach_tab(&self, _key: &SessionKey) -> Result<(), CueError> {
+        Err(CueError::Unsupported)
+    }
+
+    /// 把 `sessions` 所在的分頁依序併入 `target` 所在的視窗，回傳搬動的分頁數；已關閉的略過。
+    /// 需要 `capabilities().precise_tabs`。
+    fn merge_tabs(&self, _target: &SessionKey, _sessions: &[SessionKey]) -> Result<usize, CueError> {
         Err(CueError::Unsupported)
     }
 

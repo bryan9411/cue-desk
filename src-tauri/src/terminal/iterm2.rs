@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::error::CueError;
+use crate::iterm2_api;
 use crate::model::{normalize_tty, Bounds, DiscoveredSession, SessionKey, WindowId};
 use crate::osascript;
 use crate::shell;
@@ -56,7 +57,7 @@ impl TerminalBackend for ITerm2Backend {
             type_text_no_enter: true,
             rename: true,
             close_pane: true,
-            precise_tabs: false,
+            precise_tabs: iterm2_api::is_enabled(),
         }
     }
 
@@ -197,12 +198,29 @@ impl TerminalBackend for ITerm2Backend {
         self.move_window(Some(window), target)
     }
 
+    fn detach_tab(&self, key: &SessionKey) -> Result<(), CueError> {
+        iterm2_api::detach_tab(unique_id(key).ok_or(CueError::ObjectNotFound)?)
+    }
+
+    fn merge_tabs(&self, target: &SessionKey, sessions: &[SessionKey]) -> Result<usize, CueError> {
+        let sessions: Vec<&str> = sessions.iter().filter_map(unique_id).collect();
+        iterm2_api::merge_tabs(unique_id(target).ok_or(CueError::ObjectNotFound)?, &sessions)
+    }
+
     fn gather_windows(&self, placements: &[(WindowId, Bounds)]) -> Result<usize, CueError> {
         // 整批只檢查一次；腳本自己也不會啟動終端機。
         if !self.is_running() {
             return Err(CueError::AppNotRunning);
         }
         move_each(placements, |window, target| set_window_bounds(scripts::ITERM2_SET_BOUNDS, Some(window), target))
+    }
+}
+
+/// iTerm2 窗格的 unique ID；其他終端機的工作階段為 `None`。
+fn unique_id(key: &SessionKey) -> Option<&str> {
+    match key {
+        SessionKey::Iterm2 { unique_id } => Some(unique_id),
+        SessionKey::TerminalApp { .. } => None,
     }
 }
 
@@ -458,7 +476,6 @@ mod tests {
         let caps = ITerm2Backend::new().capabilities();
         assert!(caps.split && caps.new_tab && caps.type_text_no_enter);
         assert!(caps.rename && caps.close_pane);
-        assert!(!caps.precise_tabs);
     }
 
     #[test]

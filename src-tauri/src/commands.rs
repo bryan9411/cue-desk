@@ -280,7 +280,7 @@ pub struct MoveOutcome {
     pub moved_with_other_tabs: bool,
 }
 
-/// 把工作階段送到螢幕 2 並聚焦，視窗維持原本大小；同視窗的其他分頁一起移動。
+/// 把工作階段送到螢幕 2 並聚焦，視窗維持原本大小。能搬動單一分頁時只送這個分頁，否則送整個視窗。
 #[tauri::command]
 pub async fn send_to_screen2(app: AppHandle, session_id: String) -> Result<MoveOutcome, CueError> {
     move_session(app, session_id, arrange::to_screen2).await
@@ -310,6 +310,12 @@ async fn move_session(
         let session = find_session(&sessions, &key)?;
         let Some(target) = place(&handle, session.window_bounds)? else { return Ok(false) };
         let has_other_tabs = arrange::shares_window_with_other_tabs(session, &sessions);
+        if has_other_tabs && backend.capabilities().precise_tabs {
+            backend.detach_tab(&key)?;
+            let window_id = find_session(&backend.discover()?, &key)?.window_id;
+            backend.move_to_screen(&key, window_id, target)?;
+            return Ok(false);
+        }
         backend.move_to_screen(&key, session.window_id, target)?;
         Ok(has_other_tabs)
     })
@@ -325,6 +331,25 @@ fn find_session<'a>(
     key: &SessionKey,
 ) -> Result<&'a DiscoveredSession, CueError> {
     sessions.iter().find(|s| s.key == *key).ok_or(CueError::ObjectNotFound)
+}
+
+/// 把所有終端機視窗合併成一個視窗的分頁，回傳搬動的分頁數。需要 `precise_tabs`。
+#[tauri::command]
+pub async fn merge_all_tabs(app: AppHandle) -> Result<usize, CueError> {
+    let state = app.state::<AppState>();
+    let backend = state.backend();
+    let handle = app.clone();
+    let moved = tauri::async_runtime::spawn_blocking(move || {
+        let sessions = backend.discover()?;
+        let screens = screen::screens(&handle)?;
+        let Some(target) = arrange::merge_target(&sessions, &screens) else { return Ok(0) };
+        let keys: Vec<SessionKey> = sessions.iter().map(|s| s.key.clone()).collect();
+        backend.merge_tabs(&target.key, &keys)
+    })
+    .await
+    .map_err(|e| CueError::Io(format!("合併分頁的工作異常結束：{e}")))??;
+    state.trigger_discovery();
+    Ok(moved)
 }
 
 /// 收攏視窗的結果。
@@ -347,7 +372,7 @@ pub async fn recall_workspace(app: AppHandle, workspace_id: String) -> Result<Ga
     gather_workspaces(app, vec![workspace_id]).await
 }
 
-/// 分頁整理：把所有工作區的專屬視窗依工作區收攏疊放在螢幕 1；混裝視窗不動。
+/// 無法合併分頁時的分頁整理：把所有工作區的專屬視窗依工作區收攏疊放在螢幕 1；混裝視窗不動。
 #[tauri::command]
 pub async fn tidy_tabs(app: AppHandle) -> Result<GatherOutcome, CueError> {
     let workspace_ids = lock(&app.state::<AppState>().config).workspaces.iter().map(|w| w.id.clone()).collect();

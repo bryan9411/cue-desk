@@ -51,6 +51,13 @@ pub fn shares_window_with_other_tabs(session: &DiscoveredSession, sessions: &[Di
     sessions.iter().any(|s| s.window_id == session.window_id && s.tab_index != session.tab_index)
 }
 
+/// 合併分頁的目標視窗：主螢幕上最前面的視窗，主螢幕沒有視窗時取最前面的。回傳該視窗的一個工作階段。
+pub fn merge_target<'a>(sessions: &'a [DiscoveredSession], screens: &[ScreenInfo]) -> Option<&'a DiscoveredSession> {
+    let on_primary =
+        |s: &DiscoveredSession| screen::screen_containing(s.window_bounds, screens).is_some_and(|s| s.is_primary);
+    sessions.iter().min_by_key(|s| (!on_primary(s), s.window_index))
+}
+
 /// `window` 移到 `destination` 後的位置，`area` 是其中優先使用的範圍；已在那個螢幕時為 `None`。
 fn move_to(window: Bounds, destination: &ScreenInfo, area: Bounds, screens: &[ScreenInfo]) -> Option<Bounds> {
     let current = screen::screen_containing(window, screens);
@@ -168,6 +175,18 @@ mod tests {
         assert_eq!(center_in(bounds(1600, 100, 2900, 700), beside_cue, LAPTOP), bounds(212, 175, 1512, 775));
         // 比整個螢幕大：縮到螢幕大小。
         assert_eq!(center_in(EXTERNAL, LAPTOP, LAPTOP), LAPTOP);
+    }
+
+    #[test]
+    fn merges_into_front_window_of_primary_screen() {
+        let front_on_external = DiscoveredSession { window_bounds: bounds(1600, 100, 2400, 700), ..pane("A", 10, 1) };
+        let behind = DiscoveredSession { window_index: 3, ..pane("B", 20, 1) };
+        let front = DiscoveredSession { window_index: 2, ..pane("C", 30, 1) };
+        let screens = laptop_and_external();
+        let sessions = [front_on_external, behind, front];
+        assert_eq!(merge_target(&sessions, &screens), Some(&sessions[2]));
+        assert_eq!(merge_target(&sessions[..1], &screens), Some(&sessions[0]));
+        assert_eq!(merge_target(&[], &screens), None);
     }
 
     #[test]

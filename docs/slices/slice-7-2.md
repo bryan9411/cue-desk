@@ -7,6 +7,13 @@
 
 在使用者勾選 iTerm2 `Settings › General › Magic › Enable Python API` 時，以自行手寫的最小協定子集直接連線 iTerm2 本機 Unix Domain Socket（WebSocket + Protobuf），解鎖精準分頁操作與事件驅動探索；未勾選時平滑降級為整窗操作。完成 M6 驗收。
 
+## 已先行完成（2026-12-03）
+
+- `src-tauri/src/iterm2_api/` 已能連線並搬動分頁：每次操作各自連線、用完即斷，只含列出視窗、重排分頁、抽出分頁三種請求。實作 7-2-01、7-2-02、7-2-04 前先看現有程式，只補缺少的部分（常駐連線、連線狀態、事件訂閱）。
+- **「分頁整理」依使用者決定改為把所有終端機合併成一個視窗**，不做「依工作區分家」。送到螢幕 2 只送該分頁，並維持視窗原本大小（不滿版）。
+- 只要 iTerm2 已開啟 Python API 就會使用，沒有另外的偏好設定開關。
+- 實機確認：AppleScript 的 `unique ID` 等於 API 的窗格 `unique_identifier`；`iterm2.move_tab_to_window()` 要以分頁為 `context`（欄位 1）呼叫，用 `method`（欄位 7）會失敗。
+
 ## 必讀
 
 - `docs/PROMPT.md`「一、系統架構」第 1 點的「iTerm2 本機 Socket 精準分頁引擎」
