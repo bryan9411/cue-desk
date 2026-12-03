@@ -76,6 +76,7 @@ pub fn run() {
             commands::return_to_screen1,
             commands::recall_workspace,
             commands::merge_all_tabs,
+            commands::merge_workspace_tabs,
             commands::tidy_tabs,
             commands::get_ui_prefs,
             commands::set_always_on_top,

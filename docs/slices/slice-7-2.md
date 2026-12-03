@@ -15,6 +15,7 @@
 - 常駐連線的狀態以 `iterm2-api-status` 事件送出。因為沒有開關，`disabled` 表示 iTerm2 未執行或不是目前使用的終端機。只在變動時送出，7-2-05 需另外提供查詢目前狀態的指令，後來才開啟的偏好設定視窗才有初始值。
 - 連線中探索腳本降為每 10 秒一次，`ps` 與 cwd 仍每 2 秒更新：在 zsh 中啟動 `claude` 或 `cd` 不會觸發 iTerm2 事件。
 - `precise_tabs` 改為連線中才成立。
+- 抽出分頁到螢幕 2 就是既有的 `send_to_screen2`；只合併單一工作區的分頁是 `merge_workspace_tabs`，前端還沒有入口。
 - 實機確認：AppleScript 的 `unique ID` 等於 API 的窗格 `unique_identifier`；`iterm2.move_tab_to_window()` 要以分頁為 `context`（欄位 1）呼叫，用 `method`（欄位 7）會失敗。
 
 ## 必讀

@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
-use crate::model::WindowId;
+use crate::model::{SessionKey, WindowId};
 use crate::registry::{Registry, SessionNode};
 
 /// 工作區的所有專屬視窗與各自的視窗序號，依視窗 ID 排列。
@@ -67,6 +67,43 @@ pub fn gather_plan(workspace_ids: &[String], nodes: &[SessionNode]) -> GatherPla
     GatherPlan { mixed_windows: occupied.len() - windows.len(), windows }
 }
 
+/// 把一個工作區的分頁合併到同一個視窗的計畫。
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct MergePlan {
+    /// 要放在一起的分頁，各以其中一個窗格代表；其他分頁併入第一個分頁所在的視窗。
+    pub tabs: Vec<SessionKey>,
+    /// 沒有專屬視窗，要先把第一個分頁移到新視窗。
+    pub needs_new_window: bool,
+    /// 分割窗格屬於不同工作區（或未歸類）而不移動的分頁數。
+    pub mixed_tabs: usize,
+}
+
+/// 只移動所有窗格都屬於這個工作區的分頁，併入它的專屬視窗。
+pub fn merge_plan(
+    workspace_id: &str,
+    nodes: &[SessionNode],
+    focus_history: &HashMap<WindowId, Instant>,
+) -> MergePlan {
+    let target = dedicated_window(workspace_id, nodes, focus_history);
+    // 專屬視窗排最前面，其餘依視窗前後與分頁順序。
+    let mut tabs: BTreeMap<_, Vec<&SessionNode>> = BTreeMap::new();
+    for node in nodes.iter().filter(|n| n.alive) {
+        let position = (Some(node.window_id) != target, node.window_index, node.window_id, node.tab_index);
+        tabs.entry(position).or_default().push(node);
+    }
+
+    let mut plan = MergePlan { needs_new_window: target.is_none(), ..MergePlan::default() };
+    for panes in tabs.values() {
+        let owned = panes.iter().filter(|n| n.workspace_id.as_deref() == Some(workspace_id)).count();
+        if owned == panes.len() {
+            plan.tabs.push(panes[0].key.clone());
+        } else if owned > 0 {
+            plan.mixed_tabs += 1;
+        }
+    }
+    plan
+}
+
 /// 「新分頁」的目標視窗：有專屬視窗就用它；`None` 表示交給腳本使用最前視窗
 /// （沒有任何視窗時由腳本改開新視窗）。
 pub fn resolve_new_tab_target(workspace_id: &str, registry: &Registry) -> Option<WindowId> {
@@ -76,7 +113,7 @@ pub fn resolve_new_tab_target(workspace_id: &str, registry: &Registry) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{SessionKey, SessionKind, Status};
+    use crate::model::{SessionKind, Status};
     use std::time::Duration;
 
     fn pane(id: &str, workspace: Option<&str>, window_id: WindowId, window_index: u32) -> SessionNode {
@@ -208,6 +245,51 @@ mod tests {
             gather_plan(&ids(&["a", "b", "empty"]), &nodes),
             GatherPlan { windows: vec![20, 30, 10], mixed_windows: 1 }
         );
+    }
+
+    fn tab(id: &str, workspace: Option<&str>, window: u32, tab_index: u32) -> SessionNode {
+        SessionNode { tab_index, ..pane(id, workspace, i64::from(window) * 10, window) }
+    }
+
+    fn merged(workspace: &str, nodes: &[SessionNode]) -> (Vec<String>, bool, usize) {
+        let plan = merge_plan(workspace, nodes, &none());
+        (plan.tabs.iter().map(|key| key.as_id()).collect(), plan.needs_new_window, plan.mixed_tabs)
+    }
+
+    #[test]
+    fn merges_tabs_into_the_dedicated_window() {
+        let nodes = [
+            tab("A", Some("a"), 1, 2),
+            tab("B", Some("b"), 1, 1),
+            // 同一分頁的分割窗格只算一個分頁。
+            tab("C", Some("a"), 2, 1),
+            tab("D", Some("a"), 2, 1),
+        ];
+        assert_eq!(merged("a", &nodes), (ids(&["iterm2:C", "iterm2:A"]), false, 0));
+    }
+
+    #[test]
+    fn needs_new_window_when_every_window_is_mixed() {
+        let nodes = [
+            tab("A", Some("a"), 1, 1),
+            tab("B", None, 1, 2),
+            tab("C", Some("a"), 2, 1),
+            tab("D", Some("b"), 2, 2),
+        ];
+        assert_eq!(merged("a", &nodes), (ids(&["iterm2:A", "iterm2:C"]), true, 0));
+    }
+
+    #[test]
+    fn tabs_with_foreign_panes_stay_and_exited_panes_are_ignored() {
+        let nodes = [
+            tab("A", Some("a"), 1, 1),
+            tab("B", None, 1, 1),
+            tab("C", Some("a"), 1, 2),
+            exited(tab("D", Some("b"), 1, 2)),
+            tab("E", Some("b"), 1, 3),
+        ];
+        assert_eq!(merged("a", &nodes), (ids(&["iterm2:C"]), true, 1));
+        assert_eq!(merged("c", &nodes), (vec![], true, 0));
     }
 
     #[test]

@@ -352,6 +352,46 @@ pub async fn merge_all_tabs(app: AppHandle) -> Result<usize, CueError> {
     Ok(moved)
 }
 
+/// 合併工作區分頁的結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeTabsOutcome {
+    /// 搬動的分頁數。
+    pub moved_tabs: usize,
+    /// 混裝了其他窗格而留在原位的分頁數。
+    pub mixed_tabs: usize,
+}
+
+/// 只把這個工作區的分頁合併到它的專屬視窗，並放回螢幕 1；沒有專屬視窗時開一個。需要 `precise_tabs`。
+#[tauri::command]
+pub async fn merge_workspace_tabs(app: AppHandle, workspace_id: String) -> Result<MergeTabsOutcome, CueError> {
+    let state = app.state::<AppState>();
+    let (plan, backend) = {
+        // 切換後端時會清空登錄；在同一把鎖內取得後端，工作階段才不會送到另一個 App。
+        let registry = lock(&state.registry);
+        (layout::merge_plan(&workspace_id, registry.nodes(), registry.focus_history()), state.backend())
+    };
+    let mixed_tabs = plan.mixed_tabs;
+    let handle = app.clone();
+    let moved_tabs = tauri::async_runtime::spawn_blocking(move || {
+        let Some(target) = plan.tabs.first() else { return Ok(0) };
+        if plan.needs_new_window {
+            backend.detach_tab(target)?;
+        }
+        let merged = backend.merge_tabs(target, &plan.tabs)?;
+        let sessions = backend.discover()?;
+        let window = find_session(&sessions, target)?;
+        if let Some(bounds) = arrange::to_screen1(&handle, window.window_bounds)? {
+            backend.move_to_screen(target, window.window_id, bounds)?;
+        }
+        Ok(merged + usize::from(plan.needs_new_window))
+    })
+    .await
+    .map_err(|e| CueError::Io(format!("合併工作區分頁的工作異常結束：{e}")))??;
+    state.trigger_discovery();
+    Ok(MergeTabsOutcome { moved_tabs, mixed_tabs })
+}
+
 /// 收攏視窗的結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
