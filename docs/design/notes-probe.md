@@ -294,3 +294,9 @@ ttys025（npx 執行 gemini）
 - **未測**：
   - 測試時沒有查看 iTerm2 的授權模式設定，也沒有切換；「需 Automation 權限」與「允許所有 App 連線」兩種模式的差異尚未比對。
   - iTerm2 結束、關閉 Python API 後的重連。
+
+### 事件訂閱
+
+- **操作**：`cargo test -- --ignored iterm2_events_local --nocapture`（開一個測試視窗再關閉）。
+- **結果**：開啟與關閉都在 1 秒內收到通知（含等待版面穩定的 0.3 秒）。
+- **視窗 id 對應**：不需要比對 AppleScript 視窗 `id` 與 API `window_id`；以窗格 `unique_identifier` 在分割樹中反查所在分頁與視窗即可。

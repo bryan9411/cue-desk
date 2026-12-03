@@ -165,7 +165,7 @@
 - [ ] **slice-7-2 iTerm2 Socket 引擎** → `docs/slices/slice-7-2.md`
   - [x] 7-2-01 feat: iTerm2 API 最小協定子集
   - [x] 7-2-02 feat: 取得 Cookie／Key 並建立 Socket 連線
-  - [ ] 7-2-03 feat: 透過 Socket 列出工作階段與事件訂閱
+  - [x] 7-2-03 feat: 透過 Socket 列出工作階段與事件訂閱
   - [ ] 7-2-04 feat: 精準分頁操作
   - [ ] 7-2-05 feat: Socket 引擎設定與降級提示
   - [ ] 👤 7-2-H1 M6 實機驗收（雙螢幕）

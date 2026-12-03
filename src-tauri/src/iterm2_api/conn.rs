@@ -23,7 +23,7 @@ pub const REFUSED: CueError = CueError::TabControl("iTerm2 拒絕連線");
 const NOT_ENABLED: CueError = CueError::TabControl("請在 iTerm2 的 Settings › General › Magic 勾選 Enable Python API");
 
 /// iTerm2 API 的 socket；使用者沒有開啟 Python API 時不存在。
-pub fn socket_path() -> Option<PathBuf> {
+fn socket_path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/iTerm2/private/socket"))
 }
@@ -103,9 +103,15 @@ impl Connection {
         Err(DISCONNECTED)
     }
 
-    /// 等到連線中斷。
-    pub async fn closed(&mut self) {
-        while let Some(Ok(_)) = self.socket.next().await {}
+    /// 等待下一個推送的事件；連線中斷時為 `false`。
+    pub async fn next_event(&mut self) -> bool {
+        while let Some(Ok(frame)) = self.socket.next().await {
+            let Message::Binary(bytes) = frame else { continue };
+            if Incoming::decode(bytes).is_ok_and(|message| matches!(message.response, Some(Response::Event(_)))) {
+                return true;
+            }
+        }
+        false
     }
 }
 

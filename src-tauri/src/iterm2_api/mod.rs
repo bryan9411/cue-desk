@@ -1,6 +1,6 @@
 //! 以 iTerm2 API 搬動單一分頁，這是 AppleScript 做不到的。
 //!
-//! 搬動分頁時各自連線、用完即斷；另有一條常駐連線回報是否連得上。使用者須在 iTerm2 開啟 Python API；不需要安裝 Python。
+//! 搬動分頁時各自連線、用完即斷；另有一條常駐連線接收視窗與分頁變動的事件。使用者須在 iTerm2 開啟 Python API；不需要安裝 Python。
 
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ mod conn;
 mod link;
 mod proto;
 
-pub use link::spawn;
+pub use link::{is_connected, spawn};
 
 use conn::{Connection, Credentials};
 use proto::{ArrangeTabs, Call, Empty, Pane, PaneGroup, PaneOrGroup, Request, Response, Tab, TabScope, Window, WindowTabs};
@@ -19,11 +19,6 @@ use proto::{ArrangeTabs, Call, Empty, Pane, PaneGroup, PaneOrGroup, Request, Res
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 const UNEXPECTED: CueError = CueError::TabControl("iTerm2 無法完成這個操作");
-
-/// 使用者是否已在 iTerm2 開啟 Python API。
-pub fn is_enabled() -> bool {
-    conn::socket_path().is_some_and(|path| path.exists())
-}
 
 /// 把 `sessions` 所在的分頁依序併入 `target` 所在的視窗，排在該視窗原有分頁之後；回傳搬動的分頁數。
 /// 已關閉的工作階段略過。會阻塞。

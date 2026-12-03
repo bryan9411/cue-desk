@@ -1,5 +1,6 @@
-//! 與 iTerm2 API 的常駐連線：斷線後重新申請憑證並重連，狀態有變動時通知前端。
+//! 與 iTerm2 API 的常駐連線：視窗或分頁有變動時立即探索，斷線後重新申請憑證並重連。
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -8,7 +9,8 @@ use tokio::net::UnixStream;
 use tokio::time::{sleep, timeout, Instant};
 
 use super::conn::{self, Connection, Credentials};
-use super::TIMEOUT;
+use super::proto::{EventKind, Request, Response, Subscribe};
+use super::{TIMEOUT, UNEXPECTED};
 use crate::error::CueError;
 use crate::state::AppState;
 
@@ -17,6 +19,15 @@ const STATUS_CHANGED: &str = "iterm2-api-status";
 /// 確認 iTerm2 是否執行、是否已開啟 Python API 的間隔；只查詢本機狀態，不執行腳本。
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
+/// 事件停止這麼久才探索。探索腳本在版面變動途中取值會漏掉整個視窗，連同使用者取的名稱一起刪除。
+const SETTLE_TIME: Duration = Duration::from_millis(300);
+
+static CONNECTED: AtomicBool = AtomicBool::new(false);
+
+/// 是否已連上，可以搬動單一分頁並即時收到變動。
+pub fn is_connected() -> bool {
+    CONNECTED.load(Ordering::Relaxed)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,22 +49,32 @@ pub fn spawn(app: AppHandle) {
         let backend = handle.state::<AppState>().backend();
         backend.id() == "iterm2" && backend.is_running()
     };
-    tauri::async_runtime::spawn(keep_connected(is_used, move |status| {
-        if let Err(e) = app.emit(STATUS_CHANGED, status) {
+    let handle = app.clone();
+    let on_status = move |status| {
+        CONNECTED.store(status == ApiStatus::Connected, Ordering::Relaxed);
+        // 能不能搬動單一分頁是快照的一部分，由探索送給前端。
+        handle.state::<AppState>().trigger_discovery();
+        if let Err(e) = handle.emit(STATUS_CHANGED, status) {
             eprintln!("[cue] 無法送出 {STATUS_CHANGED}：{e}");
         }
-    }));
+    };
+    let on_layout_change = move || app.state::<AppState>().trigger_discovery();
+    tauri::async_runtime::spawn(keep_connected(is_used, on_status, on_layout_change));
 }
 
-/// `is_used` 會阻塞；`on_change` 只在狀態變動時呼叫。
-async fn keep_connected(is_used: impl Fn() -> bool + Clone + Send + 'static, on_change: impl Fn(ApiStatus)) {
+/// `is_used` 會阻塞；`on_status` 只在狀態變動時呼叫。
+async fn keep_connected(
+    is_used: impl Fn() -> bool + Clone + Send + 'static,
+    on_status: impl Fn(ApiStatus),
+    on_layout_change: impl Fn(),
+) {
     let mut status = ApiStatus::Disabled;
     let mut report = |next| {
         // 重試期間維持「未授權」，避免畫面在兩種狀態間來回切換。
         let retrying = status == ApiStatus::Unauthorized && next == ApiStatus::Connecting;
         if status != next && !retrying {
             status = next;
-            on_change(next);
+            on_status(next);
         }
     };
     let mut failures = 0;
@@ -77,7 +98,7 @@ async fn keep_connected(is_used: impl Fn() -> bool + Clone + Send + 'static, on_
                 report(ApiStatus::Connected);
                 let connected_at = Instant::now();
                 tokio::select! {
-                    _ = connection.closed() => {}
+                    _ = watch_layout(&mut connection, &on_layout_change) => {}
                     _ = until_unused(&is_used) => {}
                 }
                 report(ApiStatus::Connecting);
@@ -97,7 +118,31 @@ async fn authorize(stream: UnixStream) -> Result<Connection, CueError> {
     let credentials = tauri::async_runtime::spawn_blocking(Credentials::request)
         .await
         .map_err(|_| conn::REFUSED)??;
-    timeout(TIMEOUT, Connection::open(stream, credentials)).await.map_err(|_| CueError::Timeout)?
+    let work = async {
+        let mut connection = Connection::open(stream, credentials).await?;
+        for kind in [EventKind::SessionOpened, EventKind::SessionClosed, EventKind::LayoutChanged] {
+            subscribe(&mut connection, kind).await?;
+        }
+        Ok(connection)
+    };
+    timeout(TIMEOUT, work).await.map_err(|_| CueError::Timeout)?
+}
+
+async fn subscribe(connection: &mut Connection, kind: EventKind) -> Result<(), CueError> {
+    let request = Subscribe { enable: Some(true), kind: Some(kind.into()) };
+    match connection.send(Request::Subscribe(request)).await? {
+        // 4 為先前已訂閱。
+        Response::Subscribed(result) if matches!(result.status.unwrap_or_default(), 0 | 4) => Ok(()),
+        _ => Err(UNEXPECTED),
+    }
+}
+
+/// 連續的變動合併成一次通知；連線中斷時結束。
+async fn watch_layout(connection: &mut Connection, on_layout_change: &impl Fn()) {
+    while connection.next_event().await {
+        while let Ok(true) = timeout(SETTLE_TIME, connection.next_event()).await {}
+        on_layout_change();
+    }
 }
 
 async fn check(is_used: &(impl Fn() -> bool + Clone + Send + 'static)) -> bool {
@@ -148,12 +193,47 @@ mod tests {
     #[ignore = "需要執行中且已開啟 Python API 的 iTerm2"]
     async fn iterm2_link_local() {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let link = keep_connected(|| true, move |status| tx.send(status).unwrap());
+        let link = keep_connected(|| true, move |status| tx.send(status).unwrap(), || {});
         assert!(timeout(Duration::from_secs(12), link).await.is_err());
         let mut statuses = Vec::new();
         while let Ok(status) = rx.try_recv() {
             statuses.push(status);
         }
         assert_eq!(statuses, [ApiStatus::Connecting, ApiStatus::Connected]);
+    }
+
+    /// 本機手動：`cargo test -- --ignored iterm2_events_local --nocapture`
+    /// 開一個測試視窗再關閉它，確認 1 秒內各收到一次通知。
+    #[tokio::test]
+    #[ignore = "操作本機 iTerm2"]
+    async fn iterm2_events_local() {
+        use crate::shell::SessionKindToCreate;
+        use crate::terminal::{iterm2::ITerm2Backend, CreateSpec, OpenMode, TerminalBackend};
+
+        let (tx, mut changes) = mpsc::unbounded_channel();
+        let (connected_tx, mut connected) = mpsc::unbounded_channel();
+        tokio::spawn(keep_connected(
+            || true,
+            move |status| connected_tx.send(status).unwrap(),
+            move || tx.send(()).unwrap(),
+        ));
+        while connected.recv().await != Some(ApiStatus::Connected) {}
+
+        let spec = CreateSpec {
+            workspace_path: std::env::temp_dir(),
+            kind: SessionKindToCreate::Zsh,
+            label: None,
+            mode: OpenMode::NewWindow,
+            target_window: None,
+        };
+        let second = Duration::from_secs(1);
+        let created = tokio::task::spawn_blocking(move || ITerm2Backend::new().create(&spec)).await.unwrap().unwrap();
+        let opened = timeout(second, changes.recv()).await;
+        sleep(second).await;
+        while changes.try_recv().is_ok() {}
+        tokio::task::spawn_blocking(move || ITerm2Backend::new().close(&created.key)).await.unwrap().unwrap();
+        let closed = timeout(second, changes.recv()).await;
+        println!("開啟 {opened:?}；關閉 {closed:?}");
+        assert!(opened.is_ok() && closed.is_ok());
     }
 }

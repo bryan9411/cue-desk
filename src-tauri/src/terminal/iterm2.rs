@@ -57,7 +57,7 @@ impl TerminalBackend for ITerm2Backend {
             type_text_no_enter: true,
             rename: true,
             close_pane: true,
-            precise_tabs: iterm2_api::is_enabled(),
+            precise_tabs: iterm2_api::is_connected(),
         }
     }
 
