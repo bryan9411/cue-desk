@@ -162,14 +162,14 @@
   - [x] 7-1-03 feat: 送到螢幕 2 與收回螢幕 1
   - [x] 7-1-04 feat: 工作區收回與分頁整理（整窗模式）
   - [x] 7-1-05 feat: 雙螢幕與整理操作的前端入口
-- [ ] **slice-7-2 iTerm2 Socket 引擎** → `docs/slices/slice-7-2.md`
+- [x] **slice-7-2 iTerm2 Socket 引擎** → `docs/slices/slice-7-2.md`
   - [x] 7-2-01 feat: iTerm2 API 最小協定子集
   - [x] 7-2-02 feat: 取得 Cookie／Key 並建立 Socket 連線
   - [x] 7-2-03 feat: 透過 Socket 列出工作階段與事件訂閱
   - [x] 7-2-04 feat: 精準分頁操作
   - [x] 7-2-05a feat: 偏好設定顯示 iTerm2 連線狀態
   - [x] 7-2-05b feat: 合併工作區分頁的前端入口
-  - [ ] 👤 7-2-H1 M6 實機驗收（雙螢幕）
+  - [x] 👤 7-2-H1 M6 實機驗收（雙螢幕）
 
 ## slice-8 發佈（M7）
 
