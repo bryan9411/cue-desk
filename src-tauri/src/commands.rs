@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
+use crate::arrange;
 use crate::config::{self, CueConfig, TerminalBackendPref, ThemePrefs, ThemePrefsPatch, UiPrefs, Workspace};
 use crate::custom_themes::{CustomTheme, CustomThemeStore, CUSTOM_THEMES_CHANGED};
 use crate::discovery;
@@ -260,6 +261,15 @@ pub fn toggle_layout(window: WebviewWindow) -> Result<Layout, CueError> {
 #[tauri::command]
 pub fn get_screens(app: AppHandle) -> Result<Vec<ScreenInfo>, CueError> {
     screen::screens(&app)
+}
+
+/// 並排終端：把最前面的終端機視窗移到 Cue 右側，與 Cue 同高。
+#[tauri::command]
+pub async fn arrange_beside_terminal(app: AppHandle) -> Result<(), CueError> {
+    let backend = app.state::<AppState>().backend();
+    tauri::async_runtime::spawn_blocking(move || backend.arrange_beside(arrange::beside_cue(&app)?))
+        .await
+        .map_err(|e| CueError::Io(format!("並排終端的工作異常結束：{e}")))?
 }
 
 /// 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去。

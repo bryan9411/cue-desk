@@ -13,7 +13,8 @@ use crate::shell;
 
 use super::detect::{self, TerminalApp};
 use super::{
-    scripts, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
+    scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection,
+    TerminalBackend, SCRIPT_OK,
 };
 
 /// 探索腳本每筆紀錄的欄位數。
@@ -21,9 +22,6 @@ const DISCOVER_FIELDS: usize = 10;
 
 /// unique ID 的最大長度；iTerm2 目前是 36 字元的 UUID，保留餘裕。
 const UNIQUE_ID_MAX_LEN: usize = 64;
-
-/// 聚焦、重新命名與關閉腳本找到窗格時的回傳值。
-const SCRIPT_OK: &str = "ok";
 
 /// 建立工作階段的逾時：iTerm2 未執行時要先冷啟動，常超過預設的 5 秒。
 const CREATE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -177,6 +175,13 @@ impl TerminalBackend for ITerm2Backend {
         } else {
             Err(CueError::ObjectNotFound)
         }
+    }
+
+    fn arrange_beside(&self, target: Bounds) -> Result<(), CueError> {
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        set_window_bounds(scripts::ITERM2_SET_BOUNDS, None, target)
     }
 }
 
@@ -567,6 +572,34 @@ mod tests {
         assert!(others.iter().all(|k| after.contains(k)), "其他窗格不應被關閉");
         assert_eq!(backend.close(&created.key), Err(CueError::ObjectNotFound));
         println!("已關閉 {}，其餘 {} 個窗格不受影響", created.key, others.len());
+    }
+
+    /// 本機手動：`cargo test -- --ignored iterm2_arrange --nocapture`
+    /// 把最前面的視窗移到指定位置，確認只有它移動，再移回原位。
+    #[test]
+    #[ignore = "操作本機 iTerm2"]
+    fn iterm2_arrange_local() {
+        let backend = ITerm2Backend::new();
+        let target = Bounds { left: 340, top: 60, right: 1240, bottom: 760 };
+        let before = backend.discover().expect("探索失敗");
+        backend.arrange_beside(target).expect("移動失敗");
+        let after = backend.discover().expect("探索失敗");
+
+        let mut moved: Vec<_> = before
+            .iter()
+            .filter_map(|old| {
+                let new = after.iter().find(|s| s.key == old.key)?;
+                (new.window_bounds != old.window_bounds).then_some((old.window_id, old.window_bounds, new.window_bounds))
+            })
+            .collect();
+        moved.dedup();
+        // 先還原再檢查，檢查失敗時視窗也不會留在測試位置。
+        for (window, original, _) in &moved {
+            set_window_bounds(scripts::ITERM2_SET_BOUNDS, Some(*window), *original).expect("還原失敗");
+        }
+        println!("目標 {target:?}，移動的視窗（原位置、新位置）：{moved:#?}");
+        assert_eq!(moved.len(), 1, "應只移動最前面的視窗");
+        assert_eq!((moved[0].2.left, moved[0].2.top), (target.left, target.top));
     }
 
     /// 本機手動：`cargo test -- --ignored iterm2 --nocapture`

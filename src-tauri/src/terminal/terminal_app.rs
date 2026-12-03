@@ -17,14 +17,12 @@ use crate::shell;
 
 use super::detect::{self, TerminalApp};
 use super::{
-    scripts, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection, TerminalBackend,
+    scripts, set_window_bounds, Capabilities, CreateSpec, CreatedSession, OpenMode, SplitDirection,
+    TerminalBackend, SCRIPT_OK,
 };
 
 /// 探索腳本每筆紀錄的欄位數。
 const DISCOVER_FIELDS: usize = 9;
-
-/// 聚焦與關閉腳本找到分頁時的回傳值。
-const SCRIPT_OK: &str = "ok";
 
 /// 關閉腳本發現視窗不只 1 個分頁、因此未關閉時的回傳值。
 const CLOSE_MULTI_TABS: &str = "multi";
@@ -123,6 +121,13 @@ impl TerminalBackend for TerminalAppBackend {
         let tty_arg = format!("/dev/{tty}");
         let output = osascript::run(scripts::TERMINAL_APP_CLOSE, &[&window_arg, &tty_arg])?;
         parse_close(&output)
+    }
+
+    fn arrange_beside(&self, target: Bounds) -> Result<(), CueError> {
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        set_window_bounds(scripts::TERMINAL_APP_SET_BOUNDS, None, target)
     }
 }
 

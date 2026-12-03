@@ -1,4 +1,5 @@
 pub mod appearance;
+pub mod arrange;
 pub mod attribution;
 pub mod commands;
 pub mod config;
@@ -69,6 +70,7 @@ pub fn run() {
             commands::set_vibrancy,
             commands::toggle_layout,
             commands::get_screens,
+            commands::arrange_beside_terminal,
             commands::get_ui_prefs,
             commands::set_always_on_top,
             commands::set_sound_enabled,

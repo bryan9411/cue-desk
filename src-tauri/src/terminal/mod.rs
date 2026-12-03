@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CueError;
 use crate::model::{Bounds, DiscoveredSession, ScreenIndex, SessionKey, WindowId};
+use crate::osascript;
 use crate::shell::SessionKindToCreate;
 
 pub mod detect;
@@ -53,6 +54,26 @@ pub mod scripts {
     /// 把文字填入 iTerm2 指定窗格的輸入列，不送出 Enter；argv：unique ID、文字。
     /// 找到回傳 `ok`，否則空字串。iTerm2 未執行時不啟動它。
     pub const ITERM2_TYPE_NO_ENTER: &str = include_str!("scripts/iterm2_type_no_enter.applescript");
+    /// 設定 iTerm2 視窗的位置；argv：視窗 ID（空字串為最前視窗）、left、top、right、bottom。
+    /// 找到回傳 `ok`，否則空字串。iTerm2 未執行時不啟動它。
+    pub const ITERM2_SET_BOUNDS: &str = include_str!("scripts/iterm2_set_bounds.applescript");
+    /// 設定 Terminal.app 視窗的位置；argv 與回傳值同 [`ITERM2_SET_BOUNDS`]。
+    pub const TERMINAL_APP_SET_BOUNDS: &str =
+        include_str!("scripts/terminal_app_set_bounds.applescript");
+}
+
+/// 腳本找到目標並完成操作時的回傳值。
+const SCRIPT_OK: &str = "ok";
+
+/// 以設定位置的腳本移動視窗；`window` 為 `None` 時移動最前面的視窗。
+fn set_window_bounds(script: &'static str, window: Option<WindowId>, bounds: Bounds) -> Result<(), CueError> {
+    let window = window.map(|id| id.to_string()).unwrap_or_default();
+    let [left, top, right, bottom] =
+        [bounds.left, bounds.top, bounds.right, bounds.bottom].map(|edge| edge.to_string());
+    match osascript::run(script, &[&window, &left, &top, &right, &bottom])?.as_str() {
+        SCRIPT_OK => Ok(()),
+        _ => Err(CueError::ObjectNotFound),
+    }
 }
 
 /// 後端支援的操作，前端依此停用不支援的功能。
@@ -169,8 +190,9 @@ pub trait TerminalBackend: Send + Sync {
         Err(CueError::Unsupported)
     }
 
-    /// 把終端機視窗排到 Cue 面板旁邊。
-    fn arrange_beside(&self, _panel_bounds: Bounds) -> Result<(), CueError> {
+    /// 把最前面的終端機視窗移到 `target`（Cue 旁邊的並排位置）。不切換焦點；
+    /// 終端機未執行時回傳 `AppNotRunning`，不啟動它。
+    fn arrange_beside(&self, _target: Bounds) -> Result<(), CueError> {
         Err(CueError::Unsupported)
     }
 
