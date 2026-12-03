@@ -122,3 +122,18 @@
 - 準備「Retina 筆電 + 一般解析度外接螢幕」配置（Dock 放在主螢幕下方或側邊皆可，各試一次更好）。
 - 依本文件「完成條件（M6 驗收）」逐條操作並回報通過／失敗。最後一條可執行：`grep -rniE 'cookie|key' ~/.cue src-tauri/src` 並把結果貼給 Claude 判讀。
 - Claude 把結果記錄在本文件末尾「驗收紀錄」，失敗項目以新增的 `fix` Commit 修正。
+
+---
+
+## 驗收紀錄
+
+### 2026-12-03
+
+| 項目 | 結果 |
+|---|---|
+| 沒有 Cookie 或 Key 的持久化寫入 | 通過：`~/.cue` 只命中 `cue-notify` 的一行註解；原始碼中憑證只經過 `osascript.rs` 與 `iterm2_api/conn.rs`，兩者都不寫檔、不輸出 log |
+| 沒有 `api.proto`、`api_pb2.py` | 通過 |
+| `pnpm verify` | 通過 |
+| 並排終端與送到螢幕 2 的位置 | 待回報 |
+| 開啟 Python API 後單獨送出一個分頁、合併工作區分頁 | 待回報 |
+| 停用 Python API 後改為移動整個視窗 | 待回報 |
