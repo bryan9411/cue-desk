@@ -1,7 +1,7 @@
 # slice-8-2 文件與首次發佈
 
 > 階段：slice-8 發佈（對應規格 M7）
-> 上一個子切片：slice-8-1 安裝與發佈腳本｜下一個子切片：無（🚀 v0.2.0）
+> 上一個子切片：slice-8-1 安裝與發佈腳本｜下一個子切片：無（🚀 v0.2.1）
 
 ## 目標
 
@@ -52,8 +52,8 @@
   - README 加一行連結到 `docs/DEVELOPMENT.md`。
 - **驗證**：依文件從乾淨 clone 走一次 `pnpm install` 與 `pnpm tauri dev`。
 
-### 👤 8-2-H1 推送 v0.2.0 tag 並在乾淨帳號驗收
-- 版本號與 tag `v0.2.0` 以 `pnpm release` 在本機建立，確認後推送：`git push origin main v0.2.0`（Claude 不會自行 push）。
+### 👤 8-2-H1 推送 v0.2.1 tag 並在乾淨帳號驗收
+- 版本號與 tag `v0.2.1` 以 `pnpm release` 在本機建立，確認後推送：`git push origin main v0.2.1`（Claude 不會自行 push）。
 - 確認 GitHub Actions 成功、Release 有 `Cue-macos-universal.zip` 與 `.sha256`。
 - 在 macOS 新增一個乾淨的使用者帳號，執行 README 的一行安裝指令，確認可啟動；再執行一次確認更新流程正常。
-- 回報結果給 Claude，記錄在本文件末尾「驗收紀錄」。完成即達成 🚀 v0.2.0 里程碑。
+- 回報結果給 Claude，記錄在本文件末尾「驗收紀錄」。完成即達成 🚀 v0.2.1 里程碑。
