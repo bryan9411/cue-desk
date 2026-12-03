@@ -26,7 +26,7 @@ check_system() {
   [ "$(uname -s)" = "Darwin" ] || fail "Cue 只支援 macOS。"
   local version
   version="$(sw_vers -productVersion)"
-  [ "${version%%.*}" -ge "$MIN_MACOS" ] || fail "Cue 需要 macOS $MIN_MACOS 以上，目前是 $version。"
+  [ "${version%%.*}" -ge "$MIN_MACOS" ] || fail "Cue 需要 macOS $MIN_MACOS 以上，目前是 ${version}。"
 }
 
 download_base() {
@@ -39,7 +39,7 @@ download_base() {
   elif [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
     printf 'https://github.com/%s/releases/download/%s' "$REPO" "$version"
   else
-    fail "CUE_VERSION 的格式應為 vX.Y.Z，目前是 $version。"
+    fail "CUE_VERSION 的格式應為 vX.Y.Z，目前是 ${version}。"
   fi
 }
 
@@ -80,9 +80,9 @@ install_app() {
   fi
   INSTALLED_APP="$dir/Cue.app"
   if [ -e "$INSTALLED_APP" ]; then
-    mv "$INSTALLED_APP" "$TMP_DIR/old.app" || fail "無法移除舊的 $INSTALLED_APP，請手動移到垃圾桶後再執行一次。"
+    mv "$INSTALLED_APP" "$TMP_DIR/old.app" || fail "無法移除舊的 ${INSTALLED_APP}，請手動移到垃圾桶後再執行一次。"
   fi
-  mv "$TMP_DIR/new/Cue.app" "$INSTALLED_APP" || fail "無法安裝到 $dir。"
+  mv "$TMP_DIR/new/Cue.app" "$INSTALLED_APP" || fail "無法安裝到 ${dir}。"
 }
 
 has_iterm2() {
