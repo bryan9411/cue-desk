@@ -135,6 +135,10 @@ Hook 是 CLI 在本機執行的外部指令，指令本身不會送給模型。�
 - **iTerm2 的 Cookie 與 Key 只存在記憶體**，不寫入設定檔或記錄。
 - **不跳過 AI 的權限確認**：Cue 啟動 `claude`／`gemini` 時不會加上略過確認的參數；拖檔派工只填入文字，不會替你按下 Enter。
 
+## 開發
+
+開發預覽、打包與發佈方式見 [開發指南](docs/DEVELOPMENT.md)。
+
 ## 授權
 
 Cue 以 [MIT](LICENSE) 授權釋出。使用的第三方套件與字型列在 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
