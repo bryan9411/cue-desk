@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { moveToScreen1, moveToScreen2 } from "../../commands/arrange"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
+import { useSessionActivation } from "../../hooks/useSessionActivation"
 import { closeSession, renameSession, splitZsh, type SplitDirection } from "../../ipc/api"
 import { focusAndRemember, isLive, selectCapabilities, selectHasSecondScreen, useCue } from "../../store/useCue"
 import type { CueError, SessionKind, SessionNode as Node } from "../../types"
@@ -23,6 +24,8 @@ const FEEDBACK_INSET = "ml-[30px] mr-2 mb-1"
 
 const ROW_CLASS =
   "group relative grid w-full grid-cols-[10px_1fr] items-center gap-x-2.5 rounded-sm px-2 py-1.5 text-left"
+
+const SELECTED_CLASS = "bg-selected [box-shadow:var(--selected-outline)]"
 
 const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 
@@ -66,7 +69,7 @@ interface Props {
 }
 
 /**
- * 工作階段節點：點擊聚焦終端機，右鍵開啟操作選單；結果訊息顯示在節點下方。
+ * 工作階段節點：單擊選取、雙擊跳到終端機，右鍵開啟操作選單；結果訊息顯示在節點下方。
  * 也是拖檔派工的落點：懸停時預判並顯示能否填入路徑，放下後的結果同樣顯示在下方。
  */
 export function SessionNode({ node, detail, withMenu = true, children }: Props) {
@@ -123,6 +126,8 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
   function focus() {
     runWithoutNotice(() => focusAndRemember(node.id))
   }
+
+  const { selected, activationProps } = useSessionActivation(node.id, focus)
 
   function close() {
     runWithoutNotice(() => closeSession(node.id))
@@ -250,10 +255,10 @@ export function SessionNode({ node, detail, withMenu = true, children }: Props) 
         <button
           ref={rowRef}
           type="button"
-          onClick={focus}
+          {...activationProps}
           {...menuTriggerProps}
           aria-busy={pending || undefined}
-          className={`${ROW_CLASS} hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus-ring active:bg-selected ${dropRingClass(dragOver, dropRejection !== null)}`}
+          className={`${ROW_CLASS} ${selected ? SELECTED_CLASS : "hover:bg-surface"} focus-visible:outline-2 focus-visible:outline-focus-ring active:bg-selected ${dropRingClass(dragOver, dropRejection !== null)}`}
         >
           {waitingEdge}
           <StatusLight status={node.status} />

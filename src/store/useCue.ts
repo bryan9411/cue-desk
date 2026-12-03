@@ -93,6 +93,8 @@ export interface CueState {
   layout: Layout
   /** 置頂與音效開關；尚未從後端取得前為 `null`。 */
   uiPrefs: UiPrefs | null
+  /** 在 Cue 裡選取的工作階段 id；只影響標示，不代表終端機目前的焦點。 */
+  selectedSessionId: string | null
   /** 透過 Cue 聚焦過的工作階段 id，最近的在前。在終端機裡直接切換的不會記錄。 */
   recentSessionIds: string[]
   /** 螢幕數量；尚未取得前視為一個，雙螢幕操作先不顯示。 */
@@ -126,6 +128,7 @@ export interface CueState {
   setLayout: (layout: Layout) => void
   /** 以後端回傳的開關取代目前值。 */
   setUiPrefs: (uiPrefs: UiPrefs) => void
+  selectSession: (id: string) => void
   /** 把工作階段移到最近聚焦紀錄的最前面。 */
   noteSessionFocused: (id: string) => void
   setScreenCount: (screenCount: number) => void
@@ -149,6 +152,7 @@ export const useCue = create<CueState>()((set, get) => ({
   customThemes: [],
   layout: currentLayout(),
   uiPrefs: null,
+  selectedSessionId: null,
   recentSessionIds: [],
   screenCount: 1,
   arrangeNotice: null,
@@ -191,6 +195,7 @@ export const useCue = create<CueState>()((set, get) => ({
   setCustomThemes: (customThemes) => set({ customThemes }),
   setLayout: (layout) => set((state) => (state.layout === layout ? state : { layout })),
   setUiPrefs: (uiPrefs) => set({ uiPrefs }),
+  selectSession: (selectedSessionId) => set({ selectedSessionId }),
   noteSessionFocused: (id) =>
     set((state) => {
       if (state.recentSessionIds[0] === id) return state

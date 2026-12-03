@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { moveToScreen2 } from "../../commands/arrange"
 import { predictDispatch, sessionTarget } from "../../hooks/useDragDrop"
 import { usePendingTask } from "../../hooks/usePendingTask"
+import { useSessionActivation } from "../../hooks/useSessionActivation"
 import { focusAndRemember, selectCapabilities, useCue } from "../../store/useCue"
 import type { CueError, SessionNode } from "../../types"
 import { SendToScreenButton } from "../SendToScreenButton"
@@ -21,18 +22,19 @@ const DROP_ACCEPT_TEXT = "放開後填入路徑，不會送出 Enter"
 
 // 框線粗細與樣式也由主題決定（例如 blueprint 的虛線、bauhaus 的粗線）。
 const CARD_CLASS =
-  "relative flex w-full flex-col gap-1.5 rounded-lg border-border-subtle bg-surface p-3 text-left shadow-panel [border-style:var(--border-style)] [border-width:var(--border-width)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-selected"
+  "relative flex w-full flex-col gap-1.5 rounded-lg border-border-subtle p-3 text-left shadow-panel [border-style:var(--border-style)] [border-width:var(--border-width)] hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-selected"
 
-/** 拖曳懸停時加上虛線外框，不能放下時改用警示色。 */
-function cardClass(dragOver: boolean, rejected: boolean): string {
-  if (!dragOver) return CARD_CLASS
+/** 選取時改用選中底色；拖曳懸停時加上虛線外框，不能放下時改用警示色。 */
+function cardClass(selected: boolean, dragOver: boolean, rejected: boolean): string {
+  const base = `${CARD_CLASS} ${selected ? "bg-selected" : "bg-surface"}`
+  if (!dragOver) return base
   const color = rejected ? "outline-status-waiting" : "outline-accent"
-  return `${CARD_CLASS} outline-1 outline-offset-2 outline-dashed ${color}`
+  return `${base} outline-1 outline-offset-2 outline-dashed ${color}`
 }
 
 /**
  * 編輯室舞台上的一張工作桌：上半部是角色插畫，下方為狀態、類型、名稱與位置提示。
- * 點擊聚焦終端機；也是拖檔派工的落點，規則與側邊欄節點相同。
+ * 單擊選取、雙擊跳到終端機；也是拖檔派工的落點，規則與側邊欄節點相同。
  */
 export function DeskCard({ node }: { node: SessionNode }) {
   const caps = useCue(selectCapabilities)
@@ -63,9 +65,11 @@ export function DeskCard({ node }: { node: SessionNode }) {
     }, showError)
   }
 
-  function handleClick() {
+  function focus() {
     runAction(() => focusAndRemember(node.id))
   }
+
+  const { selected, activationProps } = useSessionActivation(node.id, focus)
 
   function sendToScreen2() {
     runAction(() => moveToScreen2(node))
@@ -88,9 +92,9 @@ export function DeskCard({ node }: { node: SessionNode }) {
     <li data-drop-target={dropTarget} className="group/session relative flex min-w-0 flex-col gap-1.5">
       <button
         type="button"
-        onClick={handleClick}
+        {...activationProps}
         aria-busy={pending || undefined}
-        className={cardClass(dragOver, dropRejection !== null)}
+        className={cardClass(selected, dragOver, dropRejection !== null)}
       >
         {node.status === "waiting" && <WaitingEdge className="inset-y-3" />}
         <Character status={node.status} seed={node.id} />

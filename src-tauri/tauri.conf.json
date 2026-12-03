@@ -19,6 +19,7 @@
         "width": 320,
         "height": 850,
         "minWidth": 280,
+        "acceptFirstMouse": true,
         "backgroundColor": "#F5F1E8",
         "transparent": true
       }
