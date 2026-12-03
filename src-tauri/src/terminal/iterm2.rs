@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::error::CueError;
-use crate::model::{normalize_tty, Bounds, DiscoveredSession, SessionKey};
+use crate::model::{normalize_tty, Bounds, DiscoveredSession, SessionKey, WindowId};
 use crate::osascript;
 use crate::shell;
 
@@ -33,6 +33,14 @@ pub struct ITerm2Backend;
 impl ITerm2Backend {
     pub fn new() -> Self {
         Self
+    }
+
+    /// 移動視窗；`window` 為 `None` 時移動最前面的視窗。未執行時不啟動終端機。
+    fn move_window(&self, window: Option<WindowId>, target: Bounds) -> Result<(), CueError> {
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        set_window_bounds(scripts::ITERM2_SET_BOUNDS, window, target)
     }
 }
 
@@ -178,10 +186,15 @@ impl TerminalBackend for ITerm2Backend {
     }
 
     fn arrange_beside(&self, target: Bounds) -> Result<(), CueError> {
-        if !self.is_running() {
-            return Err(CueError::AppNotRunning);
+        self.move_window(None, target)
+    }
+
+    fn move_to_screen(&self, key: &SessionKey, window: WindowId, target: Bounds) -> Result<(), CueError> {
+        // 剛切換終端機後端時，節點可能還屬於另一個 App，它的視窗 ID 在這裡沒有意義。
+        if !matches!(key, SessionKey::Iterm2 { .. }) {
+            return Err(CueError::ObjectNotFound);
         }
-        set_window_bounds(scripts::ITERM2_SET_BOUNDS, None, target)
+        self.move_window(Some(window), target)
     }
 }
 
@@ -360,6 +373,13 @@ mod tests {
         assert!(!is_valid_unique_id(""));
         assert!(!is_valid_unique_id("abc\"def"));
         assert!(!is_valid_unique_id(&"A".repeat(UNIQUE_ID_MAX_LEN + 1)));
+    }
+
+    #[test]
+    fn move_to_screen_rejects_foreign_key_without_running_script() {
+        let foreign = SessionKey::TerminalApp { window_id: 1, tty: "ttys001".into() };
+        let moved = ITerm2Backend::new().move_to_screen(&foreign, 1, Bounds::default());
+        assert_eq!(moved, Err(CueError::ObjectNotFound));
     }
 
     #[test]
@@ -600,6 +620,38 @@ mod tests {
         println!("目標 {target:?}，移動的視窗（原位置、新位置）：{moved:#?}");
         assert_eq!(moved.len(), 1, "應只移動最前面的視窗");
         assert_eq!((moved[0].2.left, moved[0].2.top), (target.left, target.top));
+    }
+
+    /// 本機手動：`cargo test -- --ignored iterm2_move_to_screen --nocapture`
+    /// 把最前面的視窗送到另一個位置再移回，確認只有它移動。以環境變數 `CUE_TEST_BOUNDS`
+    /// （`left,top,right,bottom`）指定目標，須避開選單列，否則系統會把視窗往下推。
+    #[test]
+    #[ignore = "操作本機 iTerm2"]
+    fn iterm2_move_to_screen_local() {
+        let edges = std::env::var("CUE_TEST_BOUNDS").expect("未設定 CUE_TEST_BOUNDS");
+        let edges: Vec<i32> = edges.split(',').map(|edge| edge.parse().expect("須為整數")).collect();
+        let target = Bounds { left: edges[0], top: edges[1], right: edges[2], bottom: edges[3] };
+
+        let backend = ITerm2Backend::new();
+        let before = backend.discover().expect("探索失敗");
+        let session = before.iter().min_by_key(|s| s.window_index).expect("沒有視窗");
+        backend.move_to_screen(&session.key, session.window_id, target).expect("移動失敗");
+        let after = backend.discover().expect("探索失敗");
+        // 先還原再檢查，檢查失敗時視窗也不會留在測試位置。
+        backend.move_to_screen(&session.key, session.window_id, session.window_bounds).expect("還原失敗");
+        let restored = backend.discover().expect("探索失敗");
+
+        let bounds_in = |list: &[DiscoveredSession], key: &SessionKey| {
+            list.iter().find(|s| s.key == *key).map(|s| s.window_bounds)
+        };
+        println!("原位置 {:?}", session.window_bounds);
+        println!("目標 {target:?}，實際 {:?}", bounds_in(&after, &session.key));
+        println!("還原後 {:?}", bounds_in(&restored, &session.key));
+        for other in before.iter().filter(|s| s.window_id != session.window_id) {
+            assert_eq!(bounds_in(&after, &other.key), Some(other.window_bounds), "其他視窗不應移動");
+        }
+        let moved = bounds_in(&after, &session.key).expect("視窗不見了");
+        assert_eq!((moved.left, moved.top), (target.left, target.top));
     }
 
     /// 本機手動：`cargo test -- --ignored iterm2 --nocapture`

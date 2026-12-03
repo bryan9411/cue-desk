@@ -49,6 +49,8 @@ pub enum CueError {
     ThemeNotFound,
     /// 無法讀寫自訂主題檔，內容為原因。
     ThemeStorage(String),
+    /// 只接了一個螢幕，沒有可送過去的螢幕 2。
+    NoSecondScreen,
 }
 
 impl CueError {
@@ -72,6 +74,7 @@ impl CueError {
             CueError::InvalidThemeName(_) => "invalid_theme_name",
             CueError::ThemeNotFound => "theme_not_found",
             CueError::ThemeStorage(_) => "theme_storage",
+            CueError::NoSecondScreen => "no_second_screen",
         }
     }
 
@@ -128,6 +131,7 @@ impl fmt::Display for CueError {
             CueError::InvalidThemeName(msg) => write!(f, "主題名稱無效：{msg}"),
             CueError::ThemeNotFound => write!(f, "找不到這個主題，可能已被刪除"),
             CueError::ThemeStorage(msg) => write!(f, "無法存取我的主題：{msg}"),
+            CueError::NoSecondScreen => write!(f, "未偵測到第二個螢幕"),
         }
     }
 }

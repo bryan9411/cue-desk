@@ -112,6 +112,7 @@ export type CueErrorKind =
   | "invalid_theme_name"
   | "theme_not_found"
   | "theme_storage"
+  | "no_second_screen"
   | "unknown"
 
 export interface CueError {

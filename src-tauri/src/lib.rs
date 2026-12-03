@@ -71,6 +71,8 @@ pub fn run() {
             commands::toggle_layout,
             commands::get_screens,
             commands::arrange_beside_terminal,
+            commands::send_to_screen2,
+            commands::return_to_screen1,
             commands::get_ui_prefs,
             commands::set_always_on_top,
             commands::set_sound_enabled,

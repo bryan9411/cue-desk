@@ -19,7 +19,7 @@ use crate::error::CueError;
 use crate::hook;
 use crate::layout;
 use crate::menu::{self, ThemeMenuSection};
-use crate::model::{SessionKey, Status};
+use crate::model::{Bounds, SessionKey, Status};
 use crate::osascript;
 use crate::screen::{self, ScreenInfo};
 use crate::shell::SessionKindToCreate;
@@ -270,6 +270,46 @@ pub async fn arrange_beside_terminal(app: AppHandle) -> Result<(), CueError> {
     tauri::async_runtime::spawn_blocking(move || backend.arrange_beside(arrange::beside_cue(&app)?))
         .await
         .map_err(|e| CueError::Io(format!("並排終端的工作異常結束：{e}")))?
+}
+
+/// 移動工作階段所在視窗的結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveOutcome {
+    /// 同視窗的其他分頁也一起移動了。
+    pub moved_with_other_tabs: bool,
+}
+
+/// 把工作階段所在的視窗滿版送到螢幕 2 並聚焦；其他視窗不動。
+#[tauri::command]
+pub async fn send_to_screen2(app: AppHandle, session_id: String) -> Result<MoveOutcome, CueError> {
+    move_session_window(app, session_id, arrange::on_screen2).await
+}
+
+/// 把工作階段所在的視窗收回螢幕 1 的並排位置並聚焦。
+#[tauri::command]
+pub async fn return_to_screen1(app: AppHandle, session_id: String) -> Result<MoveOutcome, CueError> {
+    move_session_window(app, session_id, arrange::on_screen1).await
+}
+
+async fn move_session_window(
+    app: AppHandle,
+    session_id: String,
+    target: fn(&AppHandle) -> Result<Bounds, CueError>,
+) -> Result<MoveOutcome, CueError> {
+    let state = app.state::<AppState>();
+    let (key, window_id, moved_with_other_tabs) = {
+        let registry = lock(&state.registry);
+        let node = registry.get(&session_id).ok_or(CueError::ObjectNotFound)?;
+        (node.key.clone(), node.window_id, arrange::shares_window_with_other_tabs(node, registry.nodes()))
+    };
+    let backend = state.backend();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || backend.move_to_screen(&key, window_id, target(&handle)?))
+        .await
+        .map_err(|e| CueError::Io(format!("移動視窗的工作異常結束：{e}")))??;
+    focus_session(app.clone(), session_id).await?;
+    Ok(MoveOutcome { moved_with_other_tabs })
 }
 
 /// 開啟偏好設定視窗；已開啟時聚焦，有指定分頁就切過去。

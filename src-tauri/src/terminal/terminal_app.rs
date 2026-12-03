@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::error::CueError;
-use crate::model::{normalize_tty, Bounds, DiscoveredSession, SessionKey};
+use crate::model::{normalize_tty, Bounds, DiscoveredSession, SessionKey, WindowId};
 use crate::osascript;
 use crate::shell;
 
@@ -37,6 +37,14 @@ pub struct TerminalAppBackend;
 impl TerminalAppBackend {
     pub fn new() -> Self {
         Self
+    }
+
+    /// 移動視窗；`window` 為 `None` 時移動最前面的視窗。未執行時不啟動終端機。
+    fn move_window(&self, window: Option<WindowId>, target: Bounds) -> Result<(), CueError> {
+        if !self.is_running() {
+            return Err(CueError::AppNotRunning);
+        }
+        set_window_bounds(scripts::TERMINAL_APP_SET_BOUNDS, window, target)
     }
 }
 
@@ -124,10 +132,15 @@ impl TerminalBackend for TerminalAppBackend {
     }
 
     fn arrange_beside(&self, target: Bounds) -> Result<(), CueError> {
-        if !self.is_running() {
-            return Err(CueError::AppNotRunning);
+        self.move_window(None, target)
+    }
+
+    fn move_to_screen(&self, key: &SessionKey, window: WindowId, target: Bounds) -> Result<(), CueError> {
+        // 剛切換終端機後端時，節點可能還屬於另一個 App，它的視窗 ID 在這裡沒有意義。
+        if !matches!(key, SessionKey::TerminalApp { .. }) {
+            return Err(CueError::ObjectNotFound);
         }
-        set_window_bounds(scripts::TERMINAL_APP_SET_BOUNDS, None, target)
+        self.move_window(Some(window), target)
     }
 }
 
@@ -279,6 +292,13 @@ mod tests {
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].tty, "ttys005");
         assert_eq!(sessions[0].window_bounds.left, -1440);
+    }
+
+    #[test]
+    fn move_to_screen_rejects_foreign_key_without_running_script() {
+        let foreign = SessionKey::Iterm2 { unique_id: "ABC".into() };
+        let moved = TerminalAppBackend::new().move_to_screen(&foreign, 1, Bounds::default());
+        assert_eq!(moved, Err(CueError::ObjectNotFound));
     }
 
     #[test]

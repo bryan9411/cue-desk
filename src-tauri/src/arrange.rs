@@ -4,7 +4,8 @@ use tauri::AppHandle;
 
 use crate::error::CueError;
 use crate::model::Bounds;
-use crate::screen;
+use crate::registry::SessionNode;
+use crate::screen::{self, ScreenInfo};
 
 /// 終端機視窗至少保留的大小；Cue 旁邊空間不足時寧可與 Cue 重疊，也不把視窗壓到無法使用。
 const MIN_WIDTH: i32 = 480;
@@ -18,6 +19,39 @@ pub fn beside_cue(app: &AppHandle) -> Result<Bounds, CueError> {
         .or(screens.first())
         .ok_or(CueError::ObjectNotFound)?;
     Ok(beside_rect(cue_window, screen.visible_as))
+}
+
+/// 「送到螢幕 2」的位置：滿版放在第一個非主螢幕。執行緒限制同 [`beside_cue`]。
+pub fn on_screen2(app: &AppHandle) -> Result<Bounds, CueError> {
+    screen2_rect(&screen::screens(app)?).ok_or(CueError::NoSecondScreen)
+}
+
+/// 「收回螢幕 1」的位置。執行緒限制同 [`beside_cue`]。
+pub fn on_screen1(app: &AppHandle) -> Result<Bounds, CueError> {
+    let cue_window = screen::cue_window_rect_as(app)?;
+    screen1_rect(cue_window, &screen::screens(app)?).ok_or(CueError::ObjectNotFound)
+}
+
+/// 工作階段所在的視窗是否還有其他分頁。同一分頁的分割窗格不算。
+pub fn shares_window_with_other_tabs(session: &SessionNode, nodes: &[SessionNode]) -> bool {
+    nodes
+        .iter()
+        .any(|n| n.alive && n.window_id == session.window_id && n.tab_index != session.tab_index)
+}
+
+fn screen2_rect(screens: &[ScreenInfo]) -> Option<Bounds> {
+    screens.iter().find(|s| !s.is_primary).map(|s| s.visible_as)
+}
+
+/// Cue 在主螢幕時放在 Cue 旁邊；不在時沒有東西可並排，改放主螢幕右側三分之二。
+fn screen1_rect(cue_window: Bounds, screens: &[ScreenInfo]) -> Option<Bounds> {
+    let visible = screens.iter().find(|s| s.is_primary)?.visible_as;
+    let cue_on_primary = screen::screen_containing(cue_window, screens).is_some_and(|s| s.is_primary);
+    Some(if cue_on_primary {
+        beside_rect(cue_window, visible)
+    } else {
+        Bounds { left: visible.left + (visible.right - visible.left) / 3, ..visible }
+    })
 }
 
 /// Cue 右側、與 Cue 同高，向右填滿 `visible`（Cue 所在螢幕的可用範圍），且不超出該範圍。
@@ -39,6 +73,7 @@ fn fit_span(span: (i32, i32), limit: (i32, i32), min_len: i32) -> (i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{SessionKey, SessionKind, Status};
 
     /// Retina 筆電主螢幕（1512×982 點）扣掉選單列與 Dock。
     const LAPTOP: Bounds = bounds(0, 37, 1512, 912);
@@ -47,6 +82,67 @@ mod tests {
 
     const fn bounds(left: i32, top: i32, right: i32, bottom: i32) -> Bounds {
         Bounds { left, top, right, bottom }
+    }
+
+    fn screen(index: usize, frame_as: Bounds, visible_as: Bounds) -> ScreenInfo {
+        ScreenInfo { index, is_primary: index == 0, frame_as, visible_as, scale: 1.0 }
+    }
+
+    fn laptop_and_external() -> [ScreenInfo; 2] {
+        [screen(0, bounds(0, 0, 1512, 982), LAPTOP), screen(1, bounds(1512, 0, 3432, 1080), EXTERNAL)]
+    }
+
+    fn pane(id: &str, window_id: i64, tab_index: u32) -> SessionNode {
+        SessionNode {
+            id: format!("iterm2:{id}"),
+            key: SessionKey::Iterm2 { unique_id: id.into() },
+            kind: SessionKind::Zsh,
+            status: Status::Idle,
+            workspace_id: None,
+            cwd: None,
+            tty: String::new(),
+            label: None,
+            default_name: "zsh".into(),
+            location_hint: String::new(),
+            window_id,
+            window_index: 1,
+            tab_index,
+            alive: true,
+            hook: Default::default(),
+        }
+    }
+
+    #[test]
+    fn screen2_is_filled_by_first_secondary_screen() {
+        let [laptop, external] = laptop_and_external();
+        let third = screen(2, bounds(3432, 0, 5352, 1080), bounds(3432, 25, 5352, 1080));
+        assert_eq!(screen2_rect(&[laptop.clone(), external, third]), Some(EXTERNAL));
+        assert_eq!(screen2_rect(&[laptop]), None);
+    }
+
+    #[test]
+    fn returns_beside_cue_when_cue_is_on_primary() {
+        let cue = bounds(0, 50, 320, 900);
+        assert_eq!(screen1_rect(cue, &laptop_and_external()), Some(beside_rect(cue, LAPTOP)));
+    }
+
+    #[test]
+    fn returns_to_right_two_thirds_when_cue_is_elsewhere() {
+        let right_two_thirds = Some(bounds(504, 37, 1512, 912));
+        assert_eq!(screen1_rect(bounds(1512, 100, 1832, 950), &laptop_and_external()), right_two_thirds);
+        assert_eq!(screen1_rect(bounds(9000, 100, 9320, 950), &laptop_and_external()), right_two_thirds, "螢幕外");
+        assert_eq!(screen1_rect(bounds(0, 50, 320, 900), &[]), None);
+    }
+
+    #[test]
+    fn only_other_tabs_of_same_window_count() {
+        let session = pane("A", 10, 1);
+        let split_in_same_tab = pane("B", 10, 1);
+        let other_window = pane("C", 20, 2);
+        let mut nodes = vec![session.clone(), split_in_same_tab, other_window];
+        assert!(!shares_window_with_other_tabs(&session, &nodes));
+        nodes.push(pane("D", 10, 2));
+        assert!(shares_window_with_other_tabs(&session, &nodes));
     }
 
     #[test]

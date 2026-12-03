@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CueError;
-use crate::model::{Bounds, DiscoveredSession, ScreenIndex, SessionKey, WindowId};
+use crate::model::{Bounds, DiscoveredSession, SessionKey, WindowId};
 use crate::osascript;
 use crate::shell::SessionKindToCreate;
 
@@ -196,8 +196,9 @@ pub trait TerminalBackend: Send + Sync {
         Err(CueError::Unsupported)
     }
 
-    /// 把工作階段所在的視窗移到指定螢幕。
-    fn move_to_screen(&self, _key: &SessionKey, _screen: ScreenIndex) -> Result<(), CueError> {
+    /// 把工作階段所在的視窗 `window` 移到 `target`（可在另一個螢幕），同視窗的其他分頁會一起移動。
+    /// 不切換焦點；終端機未執行時回傳 `AppNotRunning`，不啟動它。
+    fn move_to_screen(&self, _key: &SessionKey, _window: WindowId, _target: Bounds) -> Result<(), CueError> {
         Err(CueError::Unsupported)
     }
 
@@ -255,7 +256,7 @@ mod tests {
         assert_eq!(backend.close(&key), Err(CueError::Unsupported));
         assert_eq!(backend.type_text_no_enter(&key, "x"), Err(CueError::Unsupported));
         assert_eq!(backend.arrange_beside(bounds), Err(CueError::Unsupported));
-        assert_eq!(backend.move_to_screen(&key, 1), Err(CueError::Unsupported));
+        assert_eq!(backend.move_to_screen(&key, 1, bounds), Err(CueError::Unsupported));
         assert_eq!(backend.gather_windows(&[1, 2], bounds), Err(CueError::Unsupported));
     }
 
