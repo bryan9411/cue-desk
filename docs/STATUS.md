@@ -18,7 +18,7 @@
 | slice-5 | M4 Hook 與通知 | Unix socket Hook、`cue-notify`、提示音、通知、Dock 徽章 | 否（功能已完整可自用，尚無發佈管道） |
 | slice-6 | M5 雜誌編輯室角色 | 5 種狀態 SVG 角色與動畫 | 否 |
 | slice-7 | M6 雙螢幕與 iTerm2 Socket 精準分頁 | 螢幕座標、並排終端、送到螢幕 2、Socket 引擎 | 否 |
-| slice-8 | M7 發佈 | `install.sh`、`uninstall.sh`、Release workflow、README | **是**（🚀 v0.1.0） |
+| slice-8 | M7 發佈 | `install.sh`、`uninstall.sh`、Release workflow、README | **是**（🚀 v0.2.0） |
 
 ---
 
@@ -181,9 +181,9 @@
 - [ ] **slice-8-2 文件與首次發佈** → `docs/slices/slice-8-2.md`
   - [x] 8-2-01 docs: README 完整說明與第三方授權清單
   - [ ] 8-2-02 docs: 開發、打包與發佈指南
-  - [ ] 👤 8-2-H1 推送 v0.1.0 tag 並在乾淨帳號驗收
+  - [ ] 👤 8-2-H1 推送 v0.2.0 tag 並在乾淨帳號驗收
 
-### 🚀 里程碑：v0.1.0 公開發佈
+### 🚀 里程碑：v0.2.0 公開發佈
 
 - **完成 8-2-H1 即可上線**：GitHub Release 提供 `Cue-macos-universal.zip` 與 `.sha256`，README 的一行指令可安裝與更新。
 - **包含**：M1～M7 全部功能——工作區與工作階段認領、建立／補切／命名／關閉、拖檔派工、Git 分支徽章、16 套內建主題與 `.itermcolors` 匯入、偏好設定視窗、`Cmd+P`、Hook 狀態燈號／提示音／通知／Dock 徽章、雜誌編輯室角色動畫、雙螢幕調度、iTerm2 Socket 精準分頁（選配）。
