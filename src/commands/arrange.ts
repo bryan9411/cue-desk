@@ -1,10 +1,29 @@
 // 整理終端機視窗的動作，由底部控制列、右鍵選單、快捷鈕與指令面板共用。失敗時一律 reject，由呼叫端顯示。
 import { ask } from "@tauri-apps/plugin-dialog"
-import { mergeAllTabs, recallWorkspace, returnToScreen1, sendToScreen2, tidyTabs, type GatherOutcome } from "../ipc/api"
-import { selectCapabilities, useCue } from "../store/useCue"
+import {
+  mergeAllTabs,
+  mergeWorkspaceTabs,
+  recallWorkspace,
+  returnToScreen1,
+  sendToScreen2,
+  tidyTabs,
+  type GatherOutcome,
+  type MergeTabsOutcome,
+} from "../ipc/api"
+import { selectCapabilities, useCue, type CueState } from "../store/useCue"
 import type { SessionNode } from "../types"
 
 const ENABLE_MERGING_HINT = "在 iTerm2 的 Settings › General › Magic 勾選 Enable Python API，就能合併成分頁。"
+
+/** 能不能單獨搬動一個分頁；不能時只能移動整個視窗。 */
+export function selectCanMoveTabs(state: CueState): boolean {
+  return selectCapabilities(state)?.preciseTabs ?? false
+}
+
+/** 「分頁整理」目前會做的事。 */
+export function selectTidyDescription(state: CueState): string {
+  return selectCanMoveTabs(state) ? "把所有終端機合併成一個視窗的分頁" : "依工作區把終端機視窗收攏到螢幕 1"
+}
 
 /** 工作階段所在的視窗是否還有其他分頁。同一分頁的分割窗格不算。 */
 export function sharesWindowWithOtherTabs(session: SessionNode, nodes: readonly SessionNode[]): boolean {
@@ -14,8 +33,7 @@ export function sharesWindowWithOtherTabs(session: SessionNode, nodes: readonly 
 /** 只能移動整個視窗、而視窗裡還有其他分頁時先詢問；回傳是否繼續。 */
 async function confirmMovingOtherTabs(session: SessionNode): Promise<boolean> {
   const state = useCue.getState()
-  const movesWholeWindow = !selectCapabilities(state)?.preciseTabs
-  if (!movesWholeWindow || !sharesWindowWithOtherTabs(session, Object.values(state.sessions))) return true
+  if (selectCanMoveTabs(state) || !sharesWindowWithOtherTabs(session, Object.values(state.sessions))) return true
   return ask("將連同同視窗的其他分頁一起移動，要繼續嗎？", {
     title: "移動視窗",
     kind: "info",
@@ -68,11 +86,22 @@ async function gatherAllWindows(): Promise<string | null> {
 
 /** 分頁整理：把所有終端機合併成一個視窗的分頁；終端機不支援時改為把視窗收攏到螢幕 1。 */
 export function tidyAllWindows(): Promise<void> {
-  const canMerge = selectCapabilities(useCue.getState())?.preciseTabs
-  return arrangeAndNotify(canMerge ? mergeIntoOneWindow : gatherAllWindows)
+  return arrangeAndNotify(selectCanMoveTabs(useCue.getState()) ? mergeIntoOneWindow : gatherAllWindows)
 }
 
 /** 只把這個工作區的專屬視窗收攏到螢幕 1。 */
 export function recallWorkspaceWindows(workspaceId: string): Promise<void> {
   return arrangeAndNotify(async () => gatherNotice(await recallWorkspace(workspaceId)))
+}
+
+/** 合併後需要說明的情況；分頁都照預期合併時為 `null`。 */
+function mergeNotice({ movedTabs, mixedTabs }: MergeTabsOutcome): string | null {
+  if (mixedTabs > 0) return `${mixedTabs} 個分頁混有其他資料夾的窗格，已留在原位。`
+  if (movedTabs === 0) return "沒有需要合併的分頁。"
+  return null
+}
+
+/** 只把這個工作區的分頁合併到同一個視窗，並放回螢幕 1。 */
+export function mergeWorkspaceIntoOneWindow(workspaceId: string): Promise<void> {
+  return arrangeAndNotify(async () => mergeNotice(await mergeWorkspaceTabs(workspaceId)))
 }

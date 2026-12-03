@@ -226,6 +226,28 @@ describe("整理終端機視窗", () => {
     expect(mocks.invoke).toHaveBeenCalledWith("send_to_screen2", { sessionId: "s1" })
   })
 
+  it("連線後才能合併目前工作區的分頁，並說明留在原位的分頁", async () => {
+    expect(command("merge-workspace-tabs").disabledReason).toMatch("尚未與 iTerm2 連線")
+    const gatherDetail = command("tidy-tabs").detail
+
+    useCue.setState({ backend: backend({ ...ITERM2_CAPS, preciseTabs: true }) })
+    expect(command("merge-workspace-tabs").disabledReason).toBeUndefined()
+    expect(command("tidy-tabs").detail).not.toBe(gatherDetail)
+
+    mocks.invoke.mockResolvedValue({ movedTabs: 2, mixedTabs: 0 })
+    await command("merge-workspace-tabs").run()
+    expect(mocks.invoke).toHaveBeenLastCalledWith("merge_workspace_tabs", { workspaceId: "a" })
+    expect(useCue.getState().arrangeNotice).toBeNull()
+
+    mocks.invoke.mockResolvedValue({ movedTabs: 2, mixedTabs: 1 })
+    await command("merge-workspace-tabs").run()
+    expect(useCue.getState().arrangeNotice).toMatch("1 個分頁")
+
+    mocks.invoke.mockResolvedValue({ movedTabs: 0, mixedTabs: 0 })
+    await command("merge-workspace-tabs").run()
+    expect(useCue.getState().arrangeNotice).toMatch("沒有需要合併")
+  })
+
   it("無法合併時說明留在原位的視窗，全部收攏時提示如何開啟合併", async () => {
     mocks.invoke.mockResolvedValue({ gatheredWindows: 1, mixedWindows: 2 })
     await command("tidy-tabs").run()

@@ -1,7 +1,7 @@
-import { tidyAllWindows } from "../../commands/arrange"
+import { selectTidyDescription, tidyAllWindows } from "../../commands/arrange"
 import { usePendingTask } from "../../hooks/usePendingTask"
 import { arrangeBesideTerminal, openPrefs, setSoundEnabled } from "../../ipc/api"
-import { selectSoundEnabled, selectCapabilities, useCue } from "../../store/useCue"
+import { selectSoundEnabled, useCue } from "../../store/useCue"
 import type { BackendInfo } from "../../types"
 import { Close, Columns, Pin, Settings, Sound, SoundOff, Tabs } from "../icons/Icons"
 
@@ -101,7 +101,7 @@ function SettingsButton() {
 /** 並排終端與分頁整理；兩者都會移動視窗，一次只執行一個。 */
 function ArrangeButtons() {
   const reportError = useCue((s) => s.reportError)
-  const canMergeTabs = useCue((s) => selectCapabilities(s)?.preciseTabs ?? false)
+  const tidyDescription = useCue(selectTidyDescription)
   const { pending, run } = usePendingTask()
 
   function handleArrangeBeside() {
@@ -128,7 +128,7 @@ function ArrangeButtons() {
         type="button"
         onClick={handleTidy}
         disabled={pending}
-        title={canMergeTabs ? "把所有終端機合併成一個視窗的分頁" : "依工作區把終端機視窗收攏到螢幕 1"}
+        title={tidyDescription}
         className={TEXT_BUTTON_CLASS}
       >
         <Tabs size={14} className="shrink-0" />

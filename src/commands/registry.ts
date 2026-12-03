@@ -17,7 +17,14 @@ import {
 import { commitTheme, previewTheme } from "../themes/engine"
 import { allThemes, customThemeDefs } from "../themes/registry"
 import type { SessionNode, Workspace } from "../types"
-import { moveToScreen1, moveToScreen2, tidyAllWindows } from "./arrange"
+import {
+  mergeWorkspaceIntoOneWindow,
+  moveToScreen1,
+  moveToScreen2,
+  selectCanMoveTabs,
+  selectTidyDescription,
+  tidyAllWindows,
+} from "./arrange"
 
 export const SESSION_GROUP = "工作階段"
 export const WORKSPACE_GROUP = "工作區"
@@ -25,6 +32,7 @@ export const ACTION_GROUP = "動作"
 
 const NO_WORKSPACE = "請先新增工作區"
 const NO_BACKEND = "尚未取得終端機狀態"
+const NOT_CONNECTED = "尚未與 iTerm2 連線，請到偏好設定的「終端機」查看"
 const NO_LIVE_SESSION = "這個工作區沒有開著的工作階段"
 const ONE_SCREEN = "只有一個螢幕"
 const NO_RECENT_SESSION = "請先從 Cue 聚焦一個工作階段"
@@ -156,8 +164,13 @@ function screenMoveBlocker(state: CueState, session: SessionNode | null): string
   return session ? undefined : NO_RECENT_SESSION
 }
 
+function mergeTabsBlocker(state: CueState, workspace: Workspace | null): string | undefined {
+  if (!workspace) return NO_WORKSPACE
+  return selectCanMoveTabs(state) ? undefined : NOT_CONNECTED
+}
+
 /** 整理終端機視窗的動作；換螢幕的對象是最近透過 Cue 聚焦、還開著的工作階段。 */
-function arrangeCommands(state: CueState): Command[] {
+function arrangeCommands(state: CueState, workspace: Workspace | null): Command[] {
   const session = mostRecent(state, isLive)
   const screenMove = {
     group: ACTION_GROUP,
@@ -176,8 +189,18 @@ function arrangeCommands(state: CueState): Command[] {
       id: "tidy-tabs",
       group: ACTION_GROUP,
       title: "分頁整理",
+      detail: selectTidyDescription(state),
       keywords: ["整理", "分頁"],
       run: tidyAllWindows,
+    },
+    {
+      id: "merge-workspace-tabs",
+      group: ACTION_GROUP,
+      title: "合併目前工作區的分頁",
+      detail: workspace?.name,
+      keywords: ["整理", "視窗", "抽回"],
+      disabledReason: mergeTabsBlocker(state, workspace),
+      run: workspace ? () => mergeWorkspaceIntoOneWindow(workspace.id) : noop,
     },
     {
       ...screenMove,
@@ -221,7 +244,7 @@ function actionCommands(state: CueState): Command[] {
       run: pickAndAddWorkspace,
     },
     ...createSessionCommands(state, workspace),
-    ...arrangeCommands(state),
+    ...arrangeCommands(state, workspace),
     {
       id: "toggle-layout",
       group: ACTION_GROUP,

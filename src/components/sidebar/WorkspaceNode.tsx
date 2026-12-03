@@ -1,7 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog"
 import { revealItemInDir } from "@tauri-apps/plugin-opener"
 import { useEffect, useId, useState } from "react"
-import { recallWorkspaceWindows } from "../../commands/arrange"
+import { mergeWorkspaceIntoOneWindow, recallWorkspaceWindows, selectCanMoveTabs } from "../../commands/arrange"
 import { createSession, removeWorkspace, setWorkspaceCollapsed } from "../../ipc/api"
 import { activeAiCount } from "../../lib/workspaceStats"
 import { useCue, type CueState } from "../../store/useCue"
@@ -31,6 +31,7 @@ export function WorkspaceNode({ workspace, sessions }: Props) {
   const reportError = useCue((s) => s.reportError)
   const openCreateModal = useCue((s) => s.openCreateModal)
   const openZshLabel = useCue(selectOpenZshLabel)
+  const canMoveTabs = useCue(selectCanMoveTabs)
   // 先在畫面上反映，快照回來後以 Rust 的值為準。
   const [collapsed, setCollapsed] = useState(workspace.collapsed)
   useEffect(() => setCollapsed(workspace.collapsed), [workspace.collapsed])
@@ -63,6 +64,10 @@ export function WorkspaceNode({ workspace, sessions }: Props) {
     recallWorkspaceWindows(workspace.id).catch(reportError)
   }
 
+  function mergeTabs() {
+    mergeWorkspaceIntoOneWindow(workspace.id).catch(reportError)
+  }
+
   async function confirmAndRemove() {
     const ok = await ask(
       `「${workspace.name}」會從 Cue 的清單移除，不會刪除資料夾或其中任何檔案。\n\n其中的終端機會依目前所在的資料夾重新歸類。`,
@@ -75,11 +80,15 @@ export function WorkspaceNode({ workspace, sessions }: Props) {
     confirmAndRemove().catch(reportError)
   }
 
+  const mergeEntries: MenuEntry[] = canMoveTabs
+    ? [{ type: "item", label: "合併此工作區的分頁", onSelect: mergeTabs }]
+    : []
   const entries: MenuEntry[] = [
     { type: "item", label: "新增工作階段…", onSelect: openCreate },
     { type: "item", label: "在 Finder 開啟", onSelect: revealInFinder },
     { type: "item", label: openZshLabel, onSelect: openZsh },
     { type: "item", label: "只收回此工作區回螢幕 1", onSelect: recallWindows },
+    ...mergeEntries,
     { type: "separator" },
     { type: "item", label: "移除工作區…", note: "不會刪除任何檔案", onSelect: remove },
   ]

@@ -187,6 +187,19 @@ export function mergeAllTabs(): Promise<number> {
   return call<number>("merge_all_tabs")
 }
 
+/** 合併工作區分頁的結果。 */
+export interface MergeTabsOutcome {
+  /** 搬動的分頁數。 */
+  movedTabs: number
+  /** 混裝了其他窗格而留在原位的分頁數。 */
+  mixedTabs: number
+}
+
+/** 只把這個工作區的分頁合併到同一個視窗，並放回螢幕 1。需要 `preciseTabs`。 */
+export function mergeWorkspaceTabs(workspaceId: string): Promise<MergeTabsOutcome> {
+  return call<MergeTabsOutcome>("merge_workspace_tabs", { workspaceId })
+}
+
 /** 無法合併分頁時的分頁整理：把所有工作區的專屬視窗收攏到螢幕 1。 */
 export function tidyTabs(): Promise<GatherOutcome> {
   return call<GatherOutcome>("tidy_tabs")
