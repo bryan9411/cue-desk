@@ -64,6 +64,7 @@ export interface Capabilities {
   typeTextNoEnter: boolean
   rename: boolean
   closePane: boolean
+  /** 能搬動單一分頁；否則只能移動整個視窗。 */
   preciseTabs: boolean
 }
 
@@ -113,6 +114,7 @@ export type CueErrorKind =
   | "theme_not_found"
   | "theme_storage"
   | "no_second_screen"
+  | "tab_control"
   | "unknown"
 
 export interface CueError {

@@ -206,18 +206,34 @@ describe("整理終端機視窗", () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith("arrange_beside_terminal", undefined)
 
     expect(command("tidy-tabs").disabledReason).toBeUndefined()
-    useCue.setState({ workspaces: [] })
-    expect(command("tidy-tabs").disabledReason).toBe("請先新增工作區")
   })
 
-  it("分頁整理後說明留在原位的視窗，全部收攏時不說明", async () => {
+  it("能搬動單一分頁時，分頁整理合併成一個視窗，換螢幕也不必詢問", async () => {
+    useCue.setState({ backend: backend({ ...ITERM2_CAPS, preciseTabs: true }) })
+    mocks.invoke.mockResolvedValue(2)
+    await command("tidy-tabs").run()
+    expect(mocks.invoke).toHaveBeenLastCalledWith("merge_all_tabs", undefined)
+    expect(useCue.getState().arrangeNotice).toBeNull()
+
+    mocks.invoke.mockResolvedValue(0)
+    await command("tidy-tabs").run()
+    expect(useCue.getState().arrangeNotice).toMatch("沒有需要合併")
+
+    setSessions([node("s1", "a", 1), node("s2", "b", 2)])
+    useCue.setState({ screenCount: 2, recentSessionIds: ["s1"] })
+    await command("send-to-screen-2").run()
+    expect(mocks.ask).not.toHaveBeenCalled()
+    expect(mocks.invoke).toHaveBeenCalledWith("send_to_screen2", { sessionId: "s1" })
+  })
+
+  it("無法合併時說明留在原位的視窗，全部收攏時提示如何開啟合併", async () => {
     mocks.invoke.mockResolvedValue({ gatheredWindows: 1, mixedWindows: 2 })
     await command("tidy-tabs").run()
     expect(useCue.getState().arrangeNotice).toMatch("2 個視窗")
 
     mocks.invoke.mockResolvedValue({ gatheredWindows: 1, mixedWindows: 0 })
     await command("tidy-tabs").run()
-    expect(useCue.getState().arrangeNotice).toBeNull()
+    expect(useCue.getState().arrangeNotice).toMatch("Enable Python API")
 
     mocks.invoke.mockResolvedValue({ gatheredWindows: 0, mixedWindows: 0 })
     await command("tidy-tabs").run()

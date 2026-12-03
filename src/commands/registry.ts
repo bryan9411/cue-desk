@@ -177,7 +177,6 @@ function arrangeCommands(state: CueState): Command[] {
       group: ACTION_GROUP,
       title: "分頁整理",
       keywords: ["整理", "分頁"],
-      disabledReason: state.workspaces.length > 0 ? undefined : NO_WORKSPACE,
       run: tidyAllWindows,
     },
     {

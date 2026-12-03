@@ -159,12 +159,12 @@ export function arrangeBesideTerminal(): Promise<void> {
   return call<void>("arrange_beside_terminal")
 }
 
-/** 把工作階段所在的整個視窗滿版送到螢幕 2 並聚焦。 */
+/** 把工作階段送到螢幕 2 並聚焦；沒有 `preciseTabs` 時整個視窗一起移動。 */
 export function sendToScreen2(sessionId: string): Promise<void> {
   return call<void>("send_to_screen2", { sessionId })
 }
 
-/** 把工作階段所在的整個視窗收回螢幕 1 並聚焦。 */
+/** 把工作階段收回螢幕 1 並聚焦；沒有 `preciseTabs` 時整個視窗一起移動。 */
 export function returnToScreen1(sessionId: string): Promise<void> {
   return call<void>("return_to_screen1", { sessionId })
 }
@@ -182,7 +182,12 @@ export function recallWorkspace(workspaceId: string): Promise<GatherOutcome> {
   return call<GatherOutcome>("recall_workspace", { workspaceId })
 }
 
-/** 分頁整理：把所有工作區的專屬視窗收攏到螢幕 1。 */
+/** 把所有終端機視窗合併成一個視窗的分頁，回傳搬動的分頁數。需要 `preciseTabs`。 */
+export function mergeAllTabs(): Promise<number> {
+  return call<number>("merge_all_tabs")
+}
+
+/** 無法合併分頁時的分頁整理：把所有工作區的專屬視窗收攏到螢幕 1。 */
 export function tidyTabs(): Promise<GatherOutcome> {
   return call<GatherOutcome>("tidy_tabs")
 }
