@@ -3,6 +3,8 @@
 //! 只透過 `NSWorkspace`／`NSRunningApplication` 查詢，**不使用 AppleScript
 //! `tell application`**，避免查詢本身把終端機開起來。
 
+use std::time::Duration;
+
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use objc2_foundation::NSString;
@@ -36,8 +38,28 @@ pub fn is_installed(app: TerminalApp) -> bool {
     })
 }
 
+/// App 處理腳本呼叫時，系統的執行中清單會短暫（實測最長約 2.5 毫秒）查不到它。
+/// 誤判會讓探索以為所有工作階段都關閉了，連同使用者取的名稱一起刪除，所以查不到時要隔一段時間再確認。
+const RUNNING_CHECKS: u32 = 5;
+const RUNNING_CHECK_INTERVAL: Duration = Duration::from_millis(10);
+
 /// 是否正在執行。只查詢目前的執行中 App 清單，不會啟動 App。
+/// 未執行時會阻塞數十毫秒以確認，不可在主執行緒呼叫。
 pub fn is_running(app: TerminalApp) -> bool {
+    any_check_succeeds(|| is_listed_as_running(app), RUNNING_CHECKS, RUNNING_CHECK_INTERVAL)
+}
+
+/// 最多檢查 `checks` 次，有一次成立就立即回傳 `true`。
+fn any_check_succeeds(mut check: impl FnMut() -> bool, checks: u32, interval: Duration) -> bool {
+    (0..checks).any(|attempt| {
+        if attempt > 0 {
+            std::thread::sleep(interval);
+        }
+        check()
+    })
+}
+
+fn is_listed_as_running(app: TerminalApp) -> bool {
     autoreleasepool(|_| {
         let bundle_id = NSString::from_str(app.bundle_id());
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle_id)
@@ -155,6 +177,42 @@ mod tests {
     fn bundle_ids() {
         assert_eq!(TerminalApp::Iterm2.bundle_id(), "com.googlecode.iterm2");
         assert_eq!(TerminalApp::TerminalApp.bundle_id(), "com.apple.Terminal");
+    }
+
+    #[test]
+    fn running_check_tolerates_brief_gap_but_not_absence() {
+        let mut results = [false, false, true].into_iter();
+        assert!(any_check_succeeds(|| results.next().unwrap(), 5, Duration::ZERO));
+
+        let mut attempts = 0;
+        let never = || {
+            attempts += 1;
+            false
+        };
+        assert!(!any_check_succeeds(never, 5, Duration::ZERO));
+        assert_eq!(attempts, 5);
+    }
+
+    /// 本機手動：`cargo test -- --ignored running_is_stable --nocapture`
+    /// iTerm2 執行中時，一邊執行唯讀的探索腳本一邊重複偵測，確認不會誤判為未執行。
+    #[test]
+    #[ignore = "需要執行中的 iTerm2"]
+    fn running_is_stable_while_scripts_run() {
+        let scripts = std::thread::spawn(|| {
+            for _ in 0..100 {
+                crate::osascript::run(super::super::scripts::ITERM2_DISCOVER, &[]).expect("探索失敗");
+            }
+        });
+        let (mut checks, mut gaps, mut misjudged) = (0, 0, 0);
+        while !scripts.is_finished() {
+            checks += 1;
+            gaps += u32::from(!is_listed_as_running(TerminalApp::Iterm2));
+            misjudged += u32::from(!is_running(TerminalApp::Iterm2));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        scripts.join().unwrap();
+        println!("偵測 {checks} 次：單次查詢漏掉 {gaps} 次，確認後仍誤判 {misjudged} 次");
+        assert_eq!(misjudged, 0);
     }
 
     /// 本機手動：`cargo test -- --ignored detect --nocapture`
