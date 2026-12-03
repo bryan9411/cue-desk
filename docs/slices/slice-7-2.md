@@ -12,7 +12,7 @@
 - `src-tauri/src/iterm2_api/` 已能連線並搬動分頁：每次操作各自連線、用完即斷，只含列出視窗、重排分頁、抽出分頁三種請求。實作 7-2-01、7-2-02、7-2-04 前先看現有程式，只補缺少的部分（常駐連線、連線狀態、事件訂閱）。
 - **「分頁整理」依使用者決定改為把所有終端機合併成一個視窗**，不做「依工作區分家」。送到螢幕 2 只送該分頁，並維持視窗原本大小（不滿版）。
 - 只要 iTerm2 已開啟 Python API 就會使用，沒有另外的偏好設定開關。
-- 常駐連線的狀態以 `iterm2-api-status` 事件送出。因為沒有開關，`disabled` 表示 iTerm2 未執行或不是目前使用的終端機。只在變動時送出，7-2-05 需另外提供查詢目前狀態的指令，後來才開啟的偏好設定視窗才有初始值。
+- 常駐連線的狀態以 `iterm2-api-status` 事件送出。因為沒有開關，`disabled` 表示 iTerm2 未執行或不是目前使用的終端機。只在變動時送出，7-2-05a 需另外提供查詢目前狀態的指令，後來才開啟的偏好設定視窗才有初始值。
 - 連線中探索腳本降為每 10 秒一次，`ps` 與 cwd 仍每 2 秒更新：在 zsh 中啟動 `claude` 或 `cd` 不會觸發 iTerm2 事件。
 - `precise_tabs` 改為連線中才成立。
 - 抽出分頁到螢幕 2 就是既有的 `send_to_screen2`；只合併單一工作區的分頁是 `merge_workspace_tabs`，前端還沒有入口。
@@ -100,13 +100,22 @@
   - Commands：`extract_tab_to_screen2(sessionId)`、`merge_workspace_tabs(workspaceId)`。
 - **驗證**：單元測試 `plan_split_by_workspace`（純工作區分頁、混合分頁不動、未歸類不動、已是專屬視窗不重複移動）；本機用 `Cmd + T` 開混裝視窗實測。
 
-### 7-2-05 feat: Socket 引擎設定與降級提示
+### 7-2-05a feat: 偏好設定顯示 iTerm2 連線狀態
 - **UI**：是
-- **預計檔案**（6）：`src/prefs/tabs/TerminalTab.tsx`、`src/components/sidebar/BottomBar.tsx`、`src/components/sidebar/SessionNode.tsx`、`src/commands/registry.ts`、`src/ipc/api.ts`、`src/store/useCue.ts`
+- **預計檔案**（8）：`src-tauri/src/iterm2_api/link.rs`、`src-tauri/src/iterm2_api/mod.rs`、`src-tauri/src/lib.rs`、`src/ipc/api.ts`、`src/ipc/events.ts`、`src/prefs/tabs/TerminalTab.tsx`、`src/prefs/controls.tsx`、`src/__tests__/prefs.test.tsx`
 - **實作重點**：
-  - 偏好設定「終端機」分頁：「iTerm2 Socket 精準分頁」開關生效；顯示連線狀態（未啟用／iTerm2 尚未勾選 Python API／連線中／已連線／未授權），未勾選時顯示開啟引導：「於 iTerm2 勾選 `Settings › General › Magic › Enable Python API`。無須安裝 Python、無須開啟輔助使用權限；首次連線 iTerm2 可能詢問一次。」
-  - `precise_tabs` 時：工作階段選單「送到螢幕 2 對照」改為只移動該分頁（不再顯示「連同其他分頁」提示）；工作區選單加「抽回此工作區分頁並合併」；「分頁整理」改為「依工作區分家」。未啟用時維持整窗行為。
-  - `Cmd + P` 指令依 `precise_tabs` 調整文字與可用性。
+  - 提供查詢目前連線狀態的指令，讓後來才開啟的偏好設定視窗有初始值，之後跟著 `iterm2-api-status` 更新。
+  - 偏好設定「終端機」分頁以連線狀態取代停用的開關（未啟用／尚未勾選 Python API／連線中／已連線／未授權），並說明下一步；未勾選時顯示開啟引導：「於 iTerm2 勾選 `Settings › General › Magic › Enable Python API`。無須安裝 Python、無須開啟輔助使用權限；首次連線 iTerm2 可能詢問一次。」
+  - 說明未連線時會移動整個視窗。
+- **驗證**：前端測試各狀態的文字與即時更新；本機切換 iTerm2 Python API 開／關，狀態自動切換。
+
+### 7-2-05b feat: 合併工作區分頁的前端入口
+- **UI**：是
+- **預計檔案**（5）：`src/ipc/api.ts`、`src/commands/arrange.ts`、`src/components/sidebar/WorkspaceNode.tsx`、`src/commands/registry.ts`、`src/commands/__tests__/registry.test.ts`
+- **實作重點**：
+  - `precise_tabs` 時：工作區選單加「合併此工作區的分頁」（`merge_workspace_tabs`），有混裝分頁留在原位時說明。未啟用時維持整窗行為。
+  - `Cmd + P` 加入同一個動作，並依 `precise_tabs` 調整「分頁整理」的文字與可用性。
+  - 「送到螢幕 2」只移動該分頁、「分頁整理」合併成一個視窗都已完成，不需再改。
 - **驗證**：本機切換 iTerm2 Python API 開／關，UI 與行為自動切換。
 
 ### 👤 7-2-H1 M6 實機驗收（雙螢幕）
