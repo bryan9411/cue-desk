@@ -179,7 +179,7 @@
   - [x] 8-1-02 feat: uninstall.sh
   - [x] 8-1-03 ci: GitHub Actions 發佈流程
 - [ ] **slice-8-2 文件與首次發佈** → `docs/slices/slice-8-2.md`
-  - [ ] 8-2-01 docs: README 完整說明與第三方授權清單
+  - [x] 8-2-01 docs: README 完整說明與第三方授權清單
   - [ ] 8-2-02 docs: 開發、打包與發佈指南
   - [ ] 👤 8-2-H1 推送 v0.1.0 tag 並在乾淨帳號驗收
 
