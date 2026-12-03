@@ -1,7 +1,8 @@
-import { useState } from "react"
-import { setTerminalBackend, type PrefsOverview, type TerminalBackendPref } from "../../ipc/api"
+import { useEffect, useState, type ReactNode } from "react"
+import { setTerminalBackend, type Iterm2ApiStatus, type PrefsOverview, type TerminalBackendPref } from "../../ipc/api"
+import { subscribeIterm2ApiStatus } from "../../ipc/events"
 import type { BackendInfo } from "../../types"
-import { Code, RadioGroup, SettingsGroup, SwitchRow, type RadioOption, type RunChange } from "../controls"
+import { Code, RadioGroup, SettingRow, SettingsGroup, type RadioOption, type RunChange } from "../controls"
 
 function backendOptions(iterm2Installed: boolean): RadioOption<TerminalBackendPref>[] {
   return [
@@ -22,16 +23,80 @@ function fallbackNote(backend: BackendInfo): string | null {
   return null
 }
 
-const PRECISE_TABS_GUIDE = (
-  <>
-    透過 iTerm2 的 Python API 精準對應每個分頁。需在 iTerm2 勾選{" "}
-    <Code>Settings › General › Magic › Enable Python API</Code>
-    ，無須安裝 Python 或開啟輔助使用權限；首次連線時 iTerm2 可能詢問一次。
-  </>
-)
+interface StatusView {
+  label: string
+  /** 狀態點的顏色。 */
+  dotClass: string
+  /** 目前的情況，或使用者接下來要做的事。 */
+  hint: ReactNode
+}
 
-/** 精準分頁對應尚未提供，開關固定停用。 */
-function ignorePreciseTabsChange() {}
+const API_STATUS: Record<Iterm2ApiStatus, StatusView> = {
+  disabled: {
+    label: "未啟用",
+    dotClass: "fill-muted",
+    hint: "iTerm2 沒有執行，或不是目前使用的終端機。",
+  },
+  notEnabledInIterm: {
+    label: "尚未開啟 Python API",
+    dotClass: "fill-status-waiting",
+    hint: (
+      <>
+        請在 iTerm2 勾選 <Code>Settings › General › Magic › Enable Python API</Code>
+        。無須安裝 Python 或開啟輔助使用權限；首次連線時 iTerm2 可能詢問一次。
+      </>
+    ),
+  },
+  connecting: {
+    label: "連線中",
+    dotClass: "fill-muted",
+    hint: "首次連線時 iTerm2 可能詢問是否允許。",
+  },
+  connected: {
+    label: "已連線",
+    dotClass: "fill-accent",
+    hint: "開關視窗或分頁時，工作階段清單會立即更新。",
+  },
+  unauthorized: {
+    label: "未授權",
+    dotClass: "fill-status-waiting",
+    hint: (
+      <>
+        請在 <Code>系統設定 › 隱私權與安全性 › 自動化</Code> 允許 Cue 控制 iTerm2，Cue 會自動重新連線。
+      </>
+    ),
+  },
+}
+
+/** 與 iTerm2 的連線狀態；取得之前只顯示標題與用途。 */
+function PreciseTabsRow() {
+  const [status, setStatus] = useState<Iterm2ApiStatus | null>(null)
+  useEffect(() => subscribeIterm2ApiStatus(setStatus), [])
+  const view = status && API_STATUS[status]
+
+  return (
+    <SettingRow
+      title="精準分頁"
+      description={
+        <>
+          <p>連線後可以單獨搬動一個分頁；未連線時會移動整個視窗。</p>
+          {view && <p className="mt-1">{view.hint}</p>}
+        </>
+      }
+    >
+      <p role="status" className="flex shrink-0 items-center gap-1.5 text-[12px] leading-5 text-primary">
+        {view && (
+          <>
+            <svg width="6" height="6" viewBox="0 0 6 6" aria-hidden="true" className={view.dotClass}>
+              <circle cx="3" cy="3" r="3" />
+            </svg>
+            {view.label}
+          </>
+        )}
+      </p>
+    </SettingRow>
+  )
+}
 
 interface TerminalTabProps {
   overview: PrefsOverview
@@ -64,14 +129,7 @@ export function TerminalTab({ overview, run, onOverviewChange }: TerminalTabProp
         />
       </SettingsGroup>
       <SettingsGroup title="iTerm2">
-        <SwitchRow
-          title="精準分頁對應"
-          badge="即將推出"
-          description={PRECISE_TABS_GUIDE}
-          checked={false}
-          disabled
-          onChange={ignorePreciseTabsChange}
-        />
+        <PreciseTabsRow />
       </SettingsGroup>
     </>
   )

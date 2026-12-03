@@ -96,6 +96,7 @@ pub fn run() {
             commands::open_automation_settings,
             commands::open_prefs,
             appearance::get_system_appearance,
+            iterm2_api::link::get_iterm2_api_status,
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

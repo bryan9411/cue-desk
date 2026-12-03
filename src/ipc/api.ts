@@ -192,6 +192,20 @@ export function tidyTabs(): Promise<GatherOutcome> {
   return call<GatherOutcome>("tidy_tabs")
 }
 
+/**
+ * 與 iTerm2 API 的連線狀態。`disabled` 表示 iTerm2 未執行或不是目前使用的終端機，
+ * `notEnabledInIterm` 表示使用者沒有在 iTerm2 開啟 Python API。
+ */
+export type Iterm2ApiStatus = "disabled" | "notEnabledInIterm" | "connecting" | "connected" | "unauthorized"
+
+/** 與 iTerm2 API 的連線狀態有變動時 Rust 送出的事件名稱，內容為新的狀態。 */
+export const ITERM2_API_STATUS_CHANGED = "iterm2-api-status"
+
+/** 目前與 iTerm2 API 的連線狀態。 */
+export function getIterm2ApiStatus(): Promise<Iterm2ApiStatus> {
+  return call<Iterm2ApiStatus>("get_iterm2_api_status")
+}
+
 /** 主視窗型態：窄版只有側邊欄，寬版多一個編輯室舞台。 */
 export type Layout = "narrow" | "wide"
 

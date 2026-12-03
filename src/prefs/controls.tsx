@@ -26,27 +26,20 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
 
 /** 行內的程式碼、路徑或選單位置。 */
 export function Code({ children }: { children: ReactNode }) {
-  return <code className="font-mono text-[11.5px] break-all text-primary select-text">{children}</code>
+  return <code className="font-mono text-[11.5px] break-words text-primary select-text">{children}</code>
 }
 
 interface RowTextProps {
   id: string
   title: string
   description?: ReactNode
-  /** 標題旁的低調標記，例如「即將推出」。 */
-  badge?: string
 }
 
-function RowText({ id, title, description, badge }: RowTextProps) {
+function RowText({ id, title, description }: RowTextProps) {
   return (
     <div className="min-w-0 flex-1">
-      <p id={`${id}-title`} className="flex items-center gap-2 text-[13px] leading-5 text-primary">
+      <p id={`${id}-title`} className="text-[13px] leading-5 text-primary">
         {title}
-        {badge && (
-          <span className="rounded-sm border border-border-subtle px-1.5 text-[11px] leading-4 text-muted">
-            {badge}
-          </span>
-        )}
       </p>
       {description && (
         <div id={`${id}-desc`} className="mt-0.5 text-[12px] leading-[18px] text-muted">
@@ -94,12 +87,11 @@ interface SwitchRowProps {
   description?: ReactNode
   checked: boolean
   disabled?: boolean
-  badge?: string
   onChange: (checked: boolean) => void
 }
 
 /** 一列開關設定；開關以 `role="switch"` 表達開或關，標題與說明作為它的名稱與描述。 */
-export function SwitchRow({ title, description, checked, disabled = false, badge, onChange }: SwitchRowProps) {
+export function SwitchRow({ title, description, checked, disabled = false, onChange }: SwitchRowProps) {
   const id = useId()
 
   function handleClick() {
@@ -108,7 +100,7 @@ export function SwitchRow({ title, description, checked, disabled = false, badge
 
   return (
     <div className={ROW_CLASS}>
-      <RowText id={id} title={title} description={description} badge={badge} />
+      <RowText id={id} title={title} description={description} />
       <button
         type="button"
         role="switch"

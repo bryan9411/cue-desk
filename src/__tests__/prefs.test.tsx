@@ -23,7 +23,13 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.openDialog, ask: mocks.askDialog }))
 
 import { BottomBar } from "../components/sidebar/BottomBar"
-import type { CustomTheme, PrefsOverview, ThemePrefs, UiPrefs } from "../ipc/api"
+import {
+  ITERM2_API_STATUS_CHANGED,
+  type CustomTheme,
+  type PrefsOverview,
+  type ThemePrefs,
+  type UiPrefs,
+} from "../ipc/api"
 import { PREFS_TAB } from "../ipc/events"
 import { PrefsApp } from "../prefs/PrefsApp"
 import { useCue } from "../store/useCue"
@@ -348,11 +354,15 @@ describe("偏好設定分頁", () => {
     expect(container.textContent).not.toContain("找不到 iTerm2")
   })
 
-  it("終端機：精準分頁對應先停用並附開啟引導", async () => {
-    await renderPrefs("terminal")
-    expect(switchFor("精準分頁對應").disabled).toBe(true)
-    expect(container.textContent).toContain("即將推出")
+  it("終端機：顯示 iTerm2 連線狀態與開啟引導，並即時更新", async () => {
+    await renderPrefs("terminal", { get_iterm2_api_status: "notEnabledInIterm" })
+    const status = container.querySelector('[role="status"]')
+    expect(status?.textContent).toBe("尚未開啟 Python API")
     expect(container.textContent).toContain("Settings › General › Magic › Enable Python API")
+
+    act(() => mocks.listeners.get(ITERM2_API_STATUS_CHANGED)?.({ payload: "connected" }))
+    expect(status?.textContent).toBe("已連線")
+    expect(container.textContent).not.toContain("Enable Python API")
   })
 
   it("通知：切換開關，並跟著其他視窗送來的變動更新", async () => {

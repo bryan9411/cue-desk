@@ -1,6 +1,6 @@
 //! 與 iTerm2 API 的常駐連線：視窗或分頁有變動時立即探索，斷線後重新申請憑證並重連。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -12,7 +12,7 @@ use super::conn::{self, Connection, Credentials};
 use super::proto::{EventKind, Request, Response, Subscribe};
 use super::{TIMEOUT, UNEXPECTED};
 use crate::error::CueError;
-use crate::state::AppState;
+use crate::state::{lock, AppState};
 
 /// 連線狀態有變動時送給前端的事件。
 const STATUS_CHANGED: &str = "iterm2-api-status";
@@ -22,11 +22,17 @@ const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 /// 事件停止這麼久才探索。探索腳本在版面變動途中取值會漏掉整個視窗，連同使用者取的名稱一起刪除。
 const SETTLE_TIME: Duration = Duration::from_millis(300);
 
-static CONNECTED: AtomicBool = AtomicBool::new(false);
+static STATUS: Mutex<ApiStatus> = Mutex::new(ApiStatus::Disabled);
 
 /// 是否已連上，可以搬動單一分頁並即時收到變動。
 pub fn is_connected() -> bool {
-    CONNECTED.load(Ordering::Relaxed)
+    *lock(&STATUS) == ApiStatus::Connected
+}
+
+/// 目前的連線狀態。
+#[tauri::command]
+pub fn get_iterm2_api_status() -> ApiStatus {
+    *lock(&STATUS)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -51,7 +57,7 @@ pub fn spawn(app: AppHandle) {
     };
     let handle = app.clone();
     let on_status = move |status| {
-        CONNECTED.store(status == ApiStatus::Connected, Ordering::Relaxed);
+        *lock(&STATUS) = status;
         // 能不能搬動單一分頁是快照的一部分，由探索送給前端。
         handle.state::<AppState>().trigger_discovery();
         if let Err(e) = handle.emit(STATUS_CHANGED, status) {

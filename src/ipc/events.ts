@@ -4,14 +4,17 @@ import type { BranchChange, CueError, Snapshot, StatusUpdate } from "../types"
 import {
   CUSTOM_THEMES_CHANGED,
   getAutomationDenied,
+  getIterm2ApiStatus,
   getScreenCount,
   getSnapshot,
   getUiPrefs,
+  ITERM2_API_STATUS_CHANGED,
   SCREENS_CHANGED,
   THEME_CHANGED,
   toCueError,
   UI_PREFS_CHANGED,
   type CustomTheme,
+  type Iterm2ApiStatus,
   type PrefsTab,
   type ThemePrefs,
   type UiPrefs,
@@ -94,8 +97,8 @@ export function onPrefsTab(handler: (tab: PrefsTab) => void): () => void {
 /** 訂閱失敗時沒有可做的補救；初始快照仍會載入。 */
 function ignoreSubscribeError() {}
 
-/** 取不到權限狀態時維持「未被拒」，之後的事件仍會帶回正確狀態。 */
-function ignoreAutomationStatusError() {}
+/** 取不到目前狀態時維持預設值，之後的事件仍會帶回正確狀態。 */
+function ignoreInitialStatusError() {}
 
 function subscribe<T>(name: string, handler: (payload: T) => void): () => void {
   // 取消後、底層監聽真正移除前仍可能收到事件，這段期間的事件要丟掉。
@@ -159,5 +162,15 @@ function onAutomationChanged(handler: (denied: boolean) => void): () => void {
 
 /** 訂閱自動化權限是否被拒，並取得目前狀態。 */
 export function subscribeAutomation(onChange: (denied: boolean) => void): () => void {
-  return subscribeWithInitial(onAutomationChanged, getAutomationDenied, onChange, ignoreAutomationStatusError)
+  return subscribeWithInitial(onAutomationChanged, getAutomationDenied, onChange, ignoreInitialStatusError)
+}
+
+/** 訂閱與 iTerm2 API 的連線狀態，並取得目前狀態。 */
+export function subscribeIterm2ApiStatus(onChange: (status: Iterm2ApiStatus) => void): () => void {
+  return subscribeWithInitial(
+    (handler) => subscribe(ITERM2_API_STATUS_CHANGED, handler),
+    getIterm2ApiStatus,
+    onChange,
+    ignoreInitialStatusError,
+  )
 }
