@@ -51,6 +51,8 @@ pub enum CueError {
     ThemeStorage(String),
     /// 只接了一個螢幕，沒有可送過去的螢幕 2。
     NoSecondScreen,
+    /// 無法經由 iTerm2 的 Python API 搬動分頁，內容為原因。
+    TabControl(&'static str),
 }
 
 impl CueError {
@@ -75,6 +77,7 @@ impl CueError {
             CueError::ThemeNotFound => "theme_not_found",
             CueError::ThemeStorage(_) => "theme_storage",
             CueError::NoSecondScreen => "no_second_screen",
+            CueError::TabControl(_) => "tab_control",
         }
     }
 
@@ -132,6 +135,7 @@ impl fmt::Display for CueError {
             CueError::ThemeNotFound => write!(f, "找不到這個主題，可能已被刪除"),
             CueError::ThemeStorage(msg) => write!(f, "無法存取我的主題：{msg}"),
             CueError::NoSecondScreen => write!(f, "未偵測到第二個螢幕"),
+            CueError::TabControl(reason) => write!(f, "無法搬動 iTerm2 分頁：{reason}"),
         }
     }
 }

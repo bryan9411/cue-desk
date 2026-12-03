@@ -57,6 +57,9 @@ pub mod scripts {
     /// 設定 iTerm2 視窗的位置；argv：視窗 ID（空字串為最前視窗）、left、top、right、bottom。
     /// 找到回傳 `ok`，否則空字串。iTerm2 未執行時不啟動它。
     pub const ITERM2_SET_BOUNDS: &str = include_str!("scripts/iterm2_set_bounds.applescript");
+    /// 申請 iTerm2 API 的連線憑證，回傳以一個空白分隔的 cookie 與 key。
+    /// iTerm2 未執行時不啟動它，回傳空字串。
+    pub const ITERM2_REQUEST_COOKIE: &str = include_str!("scripts/iterm2_request_cookie.applescript");
     /// 設定 Terminal.app 視窗的位置；argv 與回傳值同 [`ITERM2_SET_BOUNDS`]。
     pub const TERMINAL_APP_SET_BOUNDS: &str =
         include_str!("scripts/terminal_app_set_bounds.applescript");

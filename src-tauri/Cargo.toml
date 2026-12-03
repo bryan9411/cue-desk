@@ -39,6 +39,11 @@ notify = { version = "9.0.0", default-features = false, features = ["macos_fseve
 plist = { version = "1", default-features = false }
 # Apache-2.0 OR MIT；與 Tauri 已依賴的版本相同；主視窗毛玻璃（NSVisualEffectView）
 window-vibrancy = "0.8"
+# 以下四者用於 iTerm2 本機 Socket（不開 TLS）：Apache-2.0／MIT／MIT OR Apache-2.0／Apache-2.0 OR MIT
+prost = "0.14"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+zeroize = "1.9"
 
 [dev-dependencies]
 # MIT OR Apache-2.0；歸屬測試建立暫存目錄

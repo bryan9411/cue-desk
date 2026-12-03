@@ -9,6 +9,7 @@ pub mod dispatch;
 pub mod error;
 pub mod git;
 pub mod hook;
+pub mod iterm2_api;
 pub mod layout;
 pub mod menu;
 pub mod model;
