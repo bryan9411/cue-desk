@@ -4,7 +4,7 @@ import { usePendingTask } from "../hooks/usePendingTask"
 import { createSession, type CreatableKind, type OpenMode } from "../ipc/api"
 import { isImeComposing } from "../lib/keyboard"
 import { LABEL_MAX_CHARS } from "../lib/label"
-import { activeAiCount } from "../lib/workspaceStats"
+import { activeAiCount, hasActiveAi } from "../lib/workspaceStats"
 import { selectCapabilities, useCue } from "../store/useCue"
 import type { Capabilities, CueError, SessionNode, Workspace } from "../types"
 import { LayoutSplitColumns, LayoutSplitRows, LayoutTab, LayoutWindow, Warning, type IconProps } from "./icons/Icons"
@@ -70,6 +70,13 @@ function uniqueBlockers(options: ModeOption[]): string[] {
   return [...new Set(blockers)]
 }
 
+/** 這個工作區已經在執行的 AI 類型；同一種 AI 只能有一個，不能再新增。zsh 不限制。 */
+function runningAiKinds(workspace: Workspace | undefined, sessions: Record<string, SessionNode>): CreatableKind[] {
+  if (!workspace) return []
+  const nodes = Object.values(sessions)
+  return KINDS.filter((kind) => kind !== "zsh" && hasActiveAi(workspace.id, kind, nodes))
+}
+
 /** 要建立的是 AI，而且這個工作區已經有 AI 在執行時，提醒可能互相覆蓋檔案。 */
 function shouldWarnConcurrentAi(
   workspace: Workspace | undefined,
@@ -107,7 +114,8 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
   const closeCreateModal = useCue((s) => s.closeCreateModal)
 
   const [workspaceId, setWorkspaceId] = useState(initialWorkspaceId)
-  const [kind, setKind] = useState<CreatableKind>("claude")
+  // 使用者選的類型；工作區已有同一種 AI 時改選 zsh，換到可用的工作區後恢復原本的選擇。
+  const [chosenKind, setChosenKind] = useState<CreatableKind>("claude")
   const [label, setLabel] = useState("")
   // 使用者選的方式；目前類型或後端不能用時改以新視窗開啟，換回可用的類型後恢復原本的選擇。
   // 開啟時指定的方式（例如從指令面板選了某個版面）優先於預設開啟方式。
@@ -119,6 +127,7 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
   const firstFieldRef = useRef<HTMLSelectElement>(null)
   const titleId = useId()
   const modeNoteId = useId()
+  const kindNoteId = useId()
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -133,6 +142,9 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
     if (!workspace) dialogRef.current?.close()
   }, [workspace])
 
+  const blockedKinds = runningAiKinds(workspace, sessions)
+  const hasBlockedKinds = blockedKinds.length > 0
+  const kind = blockedKinds.includes(chosenKind) ? "zsh" : chosenKind
   const options = modeOptions(kind, caps)
   const effectiveMode = modeBlocker(mode, kind, caps) ? "newWindow" : mode
   const modeNotes = uniqueBlockers(options)
@@ -198,23 +210,33 @@ export function CreateSessionModal({ workspaceId: initialWorkspaceId }: { worksp
           )}
         </div>
 
-        <fieldset>
+        <fieldset aria-describedby={hasBlockedKinds ? kindNoteId : undefined}>
           <legend className={fieldLabelClass}>類型</legend>
           <div className="grid grid-cols-3 gap-1.5">
-            {KINDS.map((k) => (
-              <label key={k} className={`${tileClass(kind === k, false)} justify-center font-mono`}>
-                <input
-                  type="radio"
-                  name="kind"
-                  value={k}
-                  checked={kind === k}
-                  onChange={() => setKind(k)}
-                  className="sr-only"
-                />
-                {k}
-              </label>
-            ))}
+            {KINDS.map((k) => {
+              const disabled = blockedKinds.includes(k)
+              return (
+                <label key={k} className={`${tileClass(kind === k, disabled)} justify-center font-mono`}>
+                  <input
+                    type="radio"
+                    name="kind"
+                    value={k}
+                    checked={kind === k}
+                    disabled={disabled}
+                    onChange={() => setChosenKind(k)}
+                    className="sr-only"
+                  />
+                  {k}
+                </label>
+              )
+            })}
           </div>
+          {hasBlockedKinds && (
+            <p id={kindNoteId} className="mt-1.5 flex gap-1.5 text-[12px] leading-[18px]">
+              <Warning size={14} className="mt-0.5 shrink-0 text-status-waiting" />
+              <span>這個工作區已有 {blockedKinds.join("、")} 在執行，同一種 AI 只能有一個。</span>
+            </p>
+          )}
         </fieldset>
 
         {showGuard && (
