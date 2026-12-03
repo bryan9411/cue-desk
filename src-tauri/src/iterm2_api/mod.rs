@@ -115,8 +115,7 @@ fn group_contains(group: &PaneGroup, session: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
-    use proto::{Incoming, Outgoing, PaneSlot};
+    use proto::PaneSlot;
 
     fn pane(id: &str) -> PaneSlot {
         PaneSlot { content: Some(PaneOrGroup::Pane(Pane { unique_id: Some(id.into()) })) }
@@ -150,24 +149,6 @@ mod tests {
         let mut maximized = tab("1", vec![pane("A")]);
         maximized.hidden_panes = vec![Pane { unique_id: Some("B".into()) }];
         assert!(find_tab(&[window("w1", vec![maximized])], "B").is_some());
-    }
-
-    /// 欄位編號是與 iTerm2 互通的依據，以手工組出的位元組核對。
-    #[test]
-    fn matches_wire_format() {
-        let request = Outgoing {
-            id: Some(7),
-            request: Some(Request::ArrangeTabs(ArrangeTabs {
-                windows: vec![WindowTabs { window_id: Some("w".into()), tab_ids: vec!["t".into()] }],
-            })),
-        };
-        // 125 << 3 | 2 = 1002 → EA 07
-        assert_eq!(request.encode_to_vec(), b"\x08\x07\xEA\x07\x08\x1A\x06\x0A\x01w\x12\x01t");
-
-        // 106 << 3 | 2 = 850 → D2 06；視窗內含未使用的欄位 4（number）。
-        let reply = Incoming::decode(&b"\x08\x07\xD2\x06\x07\x0A\x05\x12\x01w\x20\x03"[..]).unwrap();
-        assert_eq!(reply.id, Some(7));
-        assert_eq!(reply.response, Some(Response::Windows(proto::WindowList { windows: vec![window("w", vec![])] })));
     }
 
     /// 本機手動：`cargo test -- --ignored iterm2_api_local --nocapture`

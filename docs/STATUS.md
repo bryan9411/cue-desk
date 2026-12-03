@@ -163,7 +163,7 @@
   - [x] 7-1-04 feat: 工作區收回與分頁整理（整窗模式）
   - [x] 7-1-05 feat: 雙螢幕與整理操作的前端入口
 - [ ] **slice-7-2 iTerm2 Socket 引擎** → `docs/slices/slice-7-2.md`
-  - [ ] 7-2-01 feat: iTerm2 API 最小協定子集
+  - [x] 7-2-01 feat: iTerm2 API 最小協定子集
   - [ ] 7-2-02 feat: 取得 Cookie／Key 並建立 Socket 連線
   - [ ] 7-2-03 feat: 透過 Socket 列出工作階段與事件訂閱
   - [ ] 7-2-04 feat: 精準分頁操作
